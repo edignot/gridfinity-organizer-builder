@@ -1,5 +1,5 @@
 /* Puts a Bambu Studio project (.3mf = zip of XML) together from calculated pieces: used by the page and by the checks (node).
-   list = pieces {key, name, fil, mesh}; plates = [{name, items: [[key, x, y], ...]}], x and y from the centre of the plate; P = the printer (design.js -> who). For a printer of another brand: models(), one file per plate that every slicer opens. */
+   list = pieces {key, name, fil, mesh}; plates = [{name, items: [[key, x, y, 1 = turned by 90 degrees], ...]}], x and y from the centre of the plate; P = the printer (design.js -> who). For a printer of another brand: models(), one file per plate that every slicer opens. */
 (function (root) {
   const T = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
   const crc32 = b => { let c = ~0; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
@@ -54,8 +54,10 @@
       different_settings_to_system: [s.diff[0], ...cols.map(q => q.diff), s.diff[1]], inherits_group: [s.group[0], ...cols.map(q => q.group), s.group[1]] });
   }
 
-  /* A box with another infill than usual */
-  const infill = (D, q) => q.kind === 'box' && q.args?.[3] && q.args[3].infill !== D.geom.box.infill ? { sparse_infill_density: `${q.args[3].infill}%` } : {};
+  /* The place of a piece in 3mf: turned by 90 degrees around its middle or not, then moved */
+  const TURN = r => r ? '0 1 0 -1 0 0 0 0 1' : '1 0 0 0 1 0 0 0 1';
+  /* What a box needs of its own in the slicer: another infill or number of bottom layers than usual */
+  const special = (D, q) => { const h = q.kind === 'box' && q.args?.[3], g = D.geom.box; return { ...(h && h.infill !== g.infill && { sparse_infill_density: `${h.infill}%` }), ...(h && (h.layers ?? g.layers_closed) !== g.layers_closed && { bottom_shell_layers: h.layers }) }; };
 
   const MOST = 36;                                                   // plates in one project, more Bambu Studio doesn't take
   /* One project, or a folder (zip) with several when there are more plates than one takes. name = the file's, for the names inside the folder */
@@ -66,14 +68,14 @@
   }
   async function one(D, d, printer, plates, list) {
     const used = [...new Set(plates.flatMap(p => p.items.map(i => i[0])))], P = {}, [wide, deep] = printer.bed;
-    for (const [i, k] of used.entries()) { const q = list.find(x => x.key === k), id = 2 * i + 1; P[k] = { id, name: q.name, fil: q.fil, own: { ...(D.own[q.kind] || D.own[q.fil]), ...infill(D, q) }, faces: q.mesh.f.length / 3, z: num(q.mesh.size[2] / 2), ...await pressed(text(meshFile(q.mesh, id))) }; }
+    for (const [i, k] of used.entries()) { const q = list.find(x => x.key === k), id = 2 * i + 1; P[k] = { id, name: q.name, fil: q.fil, own: { ...(D.own[q.kind] || D.own[q.fil]), ...special(D, q) }, faces: q.mesh.f.length / 3, z: num(q.mesh.size[2] / 2), ...await pressed(text(meshFile(q.mesh, id))) }; }
     const cols = Math.ceil(Math.sqrt(plates.length)), count = {}, at = (p, i, size) => p.tower ? (size / 2 + p.tower.from[i]).toFixed(3) : '15';
     let items = '', sheets = '', mark = 100;
     plates.forEach((p, k) => {
       let own = '';
-      for (const [key, x, y] of p.items) {
+      for (const [key, x, y, r] of p.items) {
         const q = P[key], n = count[key] = (count[key] ?? -1) + 1;
-        items += `  <item objectid="${q.id + 1}" transform="1 0 0 0 1 0 0 0 1 ${(wide / 2 + x + (k % cols) * wide * 1.2).toFixed(4)} ${(deep / 2 + y - Math.floor(k / cols) * deep * 1.2).toFixed(4)} ${q.z}" printable="1"/>\n`;
+        items += `  <item objectid="${q.id + 1}" transform="${TURN(r)} ${(wide / 2 + x + (k % cols) * wide * 1.2).toFixed(4)} ${(deep / 2 + y - Math.floor(k / cols) * deep * 1.2).toFixed(4)} ${q.z}" printable="1"/>\n`;
         own += `    <model_instance>\n      <metadata key="object_id" value="${q.id + 1}"/>\n      <metadata key="instance_id" value="${n}"/>\n      <metadata key="identify_id" value="${mark++}"/>\n    </model_instance>\n`;
       }
       sheets += `  <plate>\n    <metadata key="plater_id" value="${k + 1}"/>\n    <metadata key="plater_name" value="${esc(p.name)}"/>\n    <metadata key="locked" value="false"/>\n${own}  </plate>\n`;
@@ -99,19 +101,20 @@
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n', rel = 'http://schemas.openxmlformats.org/package/2006/relationships', core = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02', files = [], [wide, deep] = P.bed, line = P.nozzle === .4 ? '0.42' : '0.62';
     for (const [n, p] of plates.entries()) {
       const used = [...new Set(p.items.map(i => i[0]))], objects = used.map((k, i) => { const q = list.find(x => x.key === k); return meshFile(q.mesh, i + 1).match(/<object[\s\S]*<\/object>/)[0].replace('type="model"', `type="model" name="${esc(q.name)}"`); }).join('\n'), high = k => list.find(x => x.key === k).mesh.size[2] / 2;
-      const items = p.items.map(([k, x, y]) => `<item objectid="${used.indexOf(k) + 1}" transform="1 0 0 0 1 0 0 0 1 ${num(wide / 2 + x)} ${num(deep / 2 + y)} ${num(high(k))}"/>`).join('\n');
+      const items = p.items.map(([k, x, y, r]) => `<item objectid="${used.indexOf(k) + 1}" transform="${TURN(r)} ${num(wide / 2 + x)} ${num(deep / 2 + y)} ${num(high(k))}"/>`).join('\n');
       files.push([`plate-${n + 1}_${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.3mf`, zip([
         ['[Content_Types].xml', text(xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')],
         ['_rels/.rels', text(xml + `<Relationships xmlns="${rel}"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`)],
         ['3D/3dmodel.model', await pressed(text(`${xml}<model unit="millimeter" xml:lang="en-US" xmlns="${core}">\n<resources>\n${objects}\n</resources>\n<build>\n${items}\n</build>\n</model>`))]])]);
     }
-    const fill = list.find(q => q.kind === 'box' && q.args?.[3])?.args[3].infill ?? D.geom.box.infill, temp = f => f.k === 'own' ? `, nozzle ${f.nozzle} °C, bed ${f.bed} °C` : ', temperatures from the spool label', [a, b, c] = P.fil.map((f, i) => f.name + temp(d.fil[i]));
-    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill 12 % grid${fill !== D.geom.box.infill ? `, boxes ${fill} %` : ''}\nTop layers 5, bottom layers 5; inserts: bottom layers 3\nKeys of the base: walls 4\nWalls 60 mm/s outside, 100 mm/s inside\nNo supports, no brim. Keep the pieces as they lie on the plate.\n`)]);
+    const temp = f => f.k === 'own' ? `, nozzle ${f.nozzle} °C, bed ${f.bed} °C` : ', temperatures from the spool label', [a, b, c] = P.fil.map((f, i) => f.name + temp(d.fil[i])), g = D.geom.box;
+    const own = list.map(q => [q.name, Object.entries(special(D, q)).map(([k, v]) => ({ sparse_infill_density: `infill ${v}`, bottom_shell_layers: `bottom layers ${v}` })[k])]).filter(([, l]) => l.length).map(([n, l]) => `\n${n}: ${l.join(', ')}`).join('');
+    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill ${g.infill} % grid\nTop layers 5, bottom layers ${g.layers_closed}; inserts: bottom layers ${D.own[2].bottom_shell_layers}\nConnection pins: walls 4${own}\nWalls 60 mm/s outside, 100 mm/s inside\nNo supports, no brim. Keep the pieces as they lie on the plate.\n${list.some(q => q.size) ? `\nPieces\n${list.map(q => `${q.n} x ${q.name}: ${q.size.replace(/×/g, 'x')}`).join('\n')}\n` : ''}`)]);
     return zip(files);
   }
 
   /* <D.name>-4x4-x1c-0.4_base-2box-5ins_12-28-1143.3mf */
-  const fileName = (D, d, list, when, plates = 1) => { const own = typeof d.printer === 'object', who = own ? d.printer.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) || 'printer' : d.printer, n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), say = [n('base') && 'base', n('key') && `${n('key')}key`, n('box') && `${n('box')}box`, n('insert') && `${n('insert')}ins`].filter(Boolean).join('-'); return `${D.name}-${d.base.join('x')}-${who}-${d.nozzle}_${say}_${when}.${own || plates > MOST ? 'zip' : '3mf'}`; };
+  const fileName = (D, d, list, when, plates = 1) => { const own = typeof d.printer === 'object', who = own ? d.printer.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) || 'printer' : d.printer, n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), say = [n('base') && 'base', n('key') && `${n('key')}pin`, n('box') && `${n('box')}box`, n('insert') && `${n('insert')}ins`].filter(Boolean).join('-'); return `${D.name}-${d.base.join('x')}-${who}-${d.nozzle}_${say}_${when}.${own || plates > MOST ? 'zip' : '3mf'}`; };
 
   Object.assign(root, { organizer: { MOST, esc, project, models, settings, fileName, crc32 } });
 })(typeof module === 'object' ? module.exports : window);

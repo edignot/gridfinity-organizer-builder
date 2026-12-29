@@ -15,7 +15,7 @@ In the browser. Nothing to install.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/builder.webp">
-  <img src="docs/images/demo.webp" width="100%" alt="Boxes are drawn on a base and pulled larger at a corner, filled with red inserts and made lighter; the base is pulled larger and prints in parts, and the print window opens.">
+  <img src="docs/images/demo.webp" width="100%" alt="Boxes are drawn on a base and pulled larger at a corner, filled with red inserts and built with light walls; the base is pulled larger and prints in parts, and the print window opens.">
 </picture>
 
 </div>
@@ -30,7 +30,7 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 2. **Choose your printer**, its nozzle and the filament, on the left. It starts with PETG.
 3. **Press Start empty** to clear the example. Drag over free cells to make a box, and choose its height on the right.
 4. **Click a space in the box** and choose what goes in, for example a grid or lanes. For pliers and other long tools, click a wall first to take it out.
-5. **Press Print…**, choose the pieces, and save the file. Open it in Bambu Studio, check that the filament is the one in your printer, and slice.
+5. **Press Print…**, choose the pieces, and save the file. Open it in Bambu Studio, check that the filament is the one in your printer, and slice. On a Mac, if a double-click does nothing while Bambu Studio is open, use **File > Open** there or drop the file into its window: macOS holds back files from a browser.
 
 > [!TIP]
 > This is an early version, so print one box with one insert first: press **None** in the print window, then **+** at the two pieces. It takes a few hours instead of days, and shows whether the insert holds firmly in the box.
@@ -40,53 +40,71 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/workbench.webp" alt="Black boxes with red inserts on a workbench"><br>
+<img src="docs/images/desk.webp" alt="Black boxes with red inserts on a desk with a monitor"><br>
 <b>Boxes of any shape.</b> Three heights, 35, 70 and 105 mm. Walls inside the box can be taken out one by one.
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/drawer.webp" alt="The same boxes in a drawer"><br>
-<b>In its place.</b> Look at the set in a drawer, on a tool chest, a workbench or a desk, from every side.
+<img src="docs/images/drawer.webp" alt="The same boxes in the open drawer of a red tool chest"><br>
+<b>In its place.</b> Look at the set in the drawer of a tool chest, on a desk or on a metal shelf, from every side. Type in the size of your drawer or shelf, and choose the colours.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/base-parts.webp" alt="A base of 9 by 7 cells cut into four parts on three plates"><br>
-<b>Bases up to 50 × 50 cells.</b> A base larger than the print bed is cut into parts, by itself or where you want it. Every part has a red frame, and small keys hold them together.
+<b>Bases up to 50 × 50 cells.</b> A base larger than the print bed is cut into parts, by itself or where you want it. Every part has a red frame, and small connection pins hold them together.
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/print.webp" alt="The print window with a list of pieces, the choice of plates and every plate from above"><br>
-<b>Plates that are ready.</b> Every piece is placed, with time and weight. Print all of it, or only what is missing.
+<b>Plates that are ready.</b> Every piece is placed, with time and weight, and the screws or magnets to buy are counted. Print all of it, or only what is missing.
 </td>
 </tr>
 </table>
 
-### Light boxes
+All sizes can be shown in millimetres or in inches: the switch is at the top. The print files are always in millimetres.
+
+### Boxes
+
+The settings on the left count for all boxes. To change a single one, choose it and press **Own** at the end of the right panel; **As all boxes** takes it back.
 
 <img src="docs/images/light.webp" width="100%" alt="A standard box and a light box, cut open. The light one has thinner walls and a hollow foot with ribs.">
 
-**Weight**, on the left, sets how much filament the boxes take. All three fit the same inserts, bases and boxes, so you can mix them and change your mind later: a light box is the standard one with material taken away inside.
-
-| Weight | What it is |
+| Walls | What it is |
 |---|---|
-| Standard | Walls of 1.2 mm, 2.9 mm between two spaces, a closed foot with infill |
-| Light | Walls of 0.84 mm, thicker only around the click and at the floor. Ribs under every insert; a space without an insert keeps a closed floor. About 30 % less filament: a box of 2 × 2 cells, 70 mm high, without walls inside, takes 35 g instead of 50 g. |
-| Own | Walls 0.8, 1.0 or 1.2 mm, infill 8, 12 or 20 %, and the floor as you like it, see below |
+| 0.8 Light | Thicker only around the click and at the floor. With ribs under the inserts it takes about 30 % less filament: a box of 2 × 2 cells, 70 mm high, with one insert, 35 g instead of 50 g; an empty one 43 g. |
+| 1.0 Medium | Between the two |
+| 1.2 Standard | 2.9 mm between two spaces |
+| 1.6 Heavy | Four lines, only around spaces without an insert. Such a space takes no insert later: it needs the room. |
 
-<img src="docs/images/floors.webp" width="100%" alt="Four boxes from above: closed floor with and without holes, ribs with and without holes.">
+The first three take the same inserts, and all four fit the same bases, so you can mix them. Thinner walls give way more: an insert holds a little less firmly in a light box, most of all in large boxes without walls inside.
 
-Under **Own**, ribs and holes can each be nowhere, only under inserts, or everywhere, in any combination. The holes are there to push an insert out from below. For a box that stays without inserts, choose **Holes: Under inserts** and it gets a flat floor, while the boxes with inserts keep their holes.
+**Box bottom** sets what is below the floor:
 
-The builder shows what your choice saves. Walls and foot make the difference, infill hardly does. Thinner walls give way more, so an insert holds a little less firmly in a light box, most of all in large boxes without walls inside.
+<img src="docs/images/floors.webp" width="100%" alt="Four boxes from above: closed floor with holes, closed floor without holes, ribs, and the classic hollow bottom.">
+
+| Setting | Choices |
+|---|---|
+| Floor | **Closed**: flat, on feet with infill. **Ribs under inserts**, **Ribs everywhere**: hollow feet with ribs. **Classic hollow**: the bottom follows the feet, as in many Gridfinity boxes; a space with an insert gets ribs, so the insert stands on something. |
+| Solid layers | 3, 4 or 5 |
+| Push-out holes | None, under inserts, or all. An insert is pushed out through them from below. |
+| Infill | 10 to 50 %, for the closed feet and the thick walls between two spaces |
+| Holes below | For M3 screws or for magnets of 6 × 2 mm, at the outer corners or in every cell, or none |
+
+**Stackable** gives a box the usual Gridfinity rim, so another box of the same outline stands in it. The box gets 3.8 mm higher. The rim makes the opening smaller, so a stackable box takes no inserts; a box with inserts keeps its plain rim.
+
+<img src="docs/images/stack.webp" width="100%" alt="Two stackable boxes on top of each other, cut open: the feet of the upper one stand in the rim of the lower one.">
 
 ### Bases
 
 | Base | What it is |
 |---|---|
-| For screws | Boxes stand in it and can be screwed on from below with M3 × 6 countersunk screws. Pockets for keys on every side: another base can be joined at any time. |
-| Plain | A light frame; the boxes only stand in it |
-| None | For a Gridfinity base you already have |
+| Screws | Boxes stand in it and can be screwed on from below with M3 × 6 countersunk screws |
+| Magnets | Takes magnets of 6 × 2 mm, glued in from above, one under each magnet of a box |
+| Open frame | A light frame; the boxes only stand in it |
+| No base | For a Gridfinity base you already have |
 
-The keys to join another base are in the print window, not chosen at first: tick **Key to join another base**.
+Choosing screws or magnets for the boxes sets the base to the same. Changing only the base leaves the boxes as they are, and the page says when the two don't match.
+
+**Connections: Built in** gives every edge pockets for connection pins, pushed in from below. A base in several parts gets as many pins as it needs; to join another base later, tick **Connection pin, to join another base** in the print window.
 
 ### Inserts
 
@@ -101,9 +119,21 @@ The keys to join another base are in the print window, not chosen at first: tick
 | Pliers saddle | Pliers and cutters, hung over a ridge. Needs at least two cells without a wall between them; 2 × 2 cells hold up to 5 pairs. |
 | Own fields | 1 to 12 columns and rows; 1 × 1 is an open tray |
 
-A grid keeps its number of slots when the space is larger: a 5 × 5 grid in 2 × 2 cells has 25 wide slots. Choose **per cell** for 5 × 5 narrow slots in every cell. Every size is shown in cells and in millimetres.
+A grid keeps its number of slots when the space is larger: a 5 × 5 grid in 2 × 2 cells has 25 wide slots. Choose **per cell** for 5 × 5 narrow slots in every cell. Every size is shown in cells and in millimetres or inches.
 
-Inserts click into the box and can be exchanged later. To take one out, push it up from below with a finger, through the hole in the floor.
+**Sturdiness** sets how an insert is built. In a large space the walls of an insert are long, and their free ends give way under a finger.
+
+<img src="docs/images/sturdy.webp" width="100%" alt="The same insert four times, seen from the side: open wall ends, T-shaped ends, joined ends with pointed windows, closed all around.">
+
+| | Walls | Wall ends | Floor |
+|---|---|---|---|
+| Light | 1.2 mm, 0.84 mm between narrow slots | Open | 4 layers |
+| Strong | The same | Joined: they widen upwards and meet below the rim, printed without support | 5 layers |
+| Heavy | One line thicker | Closed all around | 5 layers |
+
+**Automatic** takes the lightest one whose walls move no more than about 2.5 mm at the top under a push of half a kilo. That is a calculation, not a measurement. Under **Details** you can set walls, ends and floor one by one.
+
+Inserts click into the box and can be exchanged later. To take one out, push it up from below with a finger, through the hole in the floor; that needs a box with push-out holes.
 
 ### Plates
 
@@ -150,9 +180,11 @@ This is an early version. The files are checked by calculation; only some pieces
 |---|---|
 | Box, 2 × 2 cells, 105 mm high | Printed in PETG with glass fibre on an X1 Carbon with the 0.4 mm nozzle and on an A1 mini with the 0.6 mm nozzle; both good |
 | Inserts | Two earlier versions, printed in PETG, fit: the click of the first was too gentle, that of the second too hard to push out. The one used here lies between them and is not printed yet. |
-| Light boxes | Not printed yet. Print one of them with its insert first. |
-| Base, keys between its parts, pliers saddle | Not printed yet. For a base in several parts, print the small test under **Base parts** first. |
-| 0.6 mm nozzle, all other printers | Settings come from Bambu Studio; no finished print yet |
+| Boxes without walls inside | Printed in PETG with the 0.6 mm nozzle, 70 mm high; the long walls are stiff enough |
+| Light and heavy walls, classic hollow bottom, stackable rim, holes for magnets | Not printed yet. Print one small box first. |
+| Sturdier inserts (Strong, Heavy) | Calculated and sliced, not printed yet |
+| Bases, connection pins, pliers saddle | Not judged yet. For a base in several parts, print the small test under **Base parts** first. |
+| Inserts with the 0.6 mm nozzle, all other printers | Settings come from Bambu Studio; no finished print yet |
 | Browser | Tested in Chrome, on a computer. Not made for phones. |
 
 ## Privacy
@@ -171,10 +203,10 @@ npm test        # checks shapes, base parts, plates and the print file
 | File | Purpose |
 |---|---|
 | `src/page.html` | The page: layout, plan, 3D view, print window |
-| `src/shapes.js` | Geometry of boxes, light boxes, inserts, bases and keys |
+| `src/shapes.js` | Geometry of boxes, inserts, bases and connection pins |
 | `src/design.js` | The design, base parts, plates, time and weight |
 | `src/project.js` | Writes the Bambu Studio project and the plain 3MF files |
-| `src/scenes.js` | Drawer, tool chest, workbench and desk |
+| `src/scenes.js` | The drawer of the tool chest, the desk and the shelf |
 | `src/data/` | Sizes, printers, filaments and print settings |
 | `build.mjs`, `test/` | Puts `index.html` together; the tests |
 | `vendor/` | three.js and Manifold, unchanged |

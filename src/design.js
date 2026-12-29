@@ -1,8 +1,9 @@
 /* What a design is made of: used by the page and by the checks (node).
    design = {base: [columns, rows], printer: one of D.printers or an own one {name, w, d: its bed}, nozzle: 0.4 | 0.6, fil: [boxes and base, inserts], each {k: one of D.fils, c: colour} or an own one {k: "own", kind: one of D.kinds, name, nozzle, bed: temperatures, c},
-             plate: "screws" | "plain" | "none", weight: "standard" | "light" | "own" = how much filament the boxes take, make: {wall, ribs, holes, infill} = what "own" means; ribs and holes: "none" | "inserts" = in every space with an insert | "all", want: {key of a piece: how many to print, when not as many as in the design; the page asks this anew for every print and never keeps it},
+             plate: "plain" = a frame without a floor | "screws" | "magnets" | "none", join: true = the base has pockets for connection pins on every edge,
+             make: how all boxes are built: {wall in mm, ribs: "none" = closed floor | "inserts" = hollow feet with ribs in every space with an insert | "all" | "bare" = hollow without ribs, the feet show from inside (classic; a space with an insert gets ribs), layers: of the bottom, holes to push an insert out: "none" | "inserts" | "all", infill in %, under = holes from below: "none" | "screws" | "magnets", spots = where these are: "corners" = the outer corners of the box | "all" = all four corners of every cell}, want: {key of a piece: how many to print, when not as many as in the design; the page asks this anew for every print and never keeps it},
              split: [[column, row, wide, deep], ...] = the parts of the base as the user cut them; left out: the builder cuts,
-             boxes: [{cells: [[column, row], ...], units, open: ["i,j,x" = no wall between i,j and i+1,j; "i,j,y" = between i,j and i,j+1], fill: {"i,j": spec}}]}; spec: see insert() in shapes.js
+             boxes: [{cells: [[column, row], ...], units, open: ["i,j,x" = no wall between i,j and i+1,j; "i,j,y" = between i,j and i,j+1], fill: {"i,j": spec}, own: {what of make this box has different}}]}; spec: see insert() in shapes.js
    organizerDesign(S, D): S = shapes.js, D = what build.mjs -> data() gives. P = who(design): the printer with its nozzle and both filaments, and how fast it is.
    Rule for the page: whatever can be added can be taken away in the same place; no step is refused without a reason to see. */
 (function (root) {
@@ -10,7 +11,7 @@
     const MOST = 50;                                               // columns and rows of the largest base
     const id = c => `${c[0]},${c[1]}`, same = (a, b) => a[0] === b[0] && a[1] === b[1], has = (cells, c) => cells.some(q => same(q, c)), AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     const wall = (a, b) => a[0] < b[0] ? `${id(a)},x` : a[0] > b[0] ? `${id(b)},x` : a[1] < b[1] ? `${id(a)},y` : `${id(b)},y`;
-    const pairs = cells => cells.flatMap(c => [[1, 0], [0, 1]].map(d => [c, [c[0] + d[0], c[1] + d[1]]]).filter(([, b]) => has(cells, b)));
+    const pairs = cells => { const on = new Set(cells.map(id)); return cells.flatMap(c => [[1, 0], [0, 1]].map(d => [c, [c[0] + d[0], c[1] + d[1]]]).filter(([, b]) => on.has(id(b)))); };
     const group = (cells, joined) => {                              // cells that hang together
       const left = [...cells], out = [];
       while (left.length) { const todo = [left.shift()], room = []; while (todo.length) { const c = todo.pop(); room.push(c); for (let i = left.length - 1; i >= 0; i--) if (Math.abs(left[i][0] - c[0]) + Math.abs(left[i][1] - c[1]) === 1 && joined(c, left[i])) todo.push(...left.splice(i, 1)); } out.push(room); }
@@ -26,19 +27,19 @@
     const roomOf = (box, c) => rooms(box).find(r => has(r.cells, c));
     /* Every cell knows what goes into its space: so it stays when the space is cut */
     const spread = box => ({ ...box, fill: Object.fromEntries(rooms(box).flatMap(r => r.spec ? r.cells.map(c => [id(c), r.spec]) : [])) });
-    /* Take the wall between a and b out, or put it back. Back: the whole straight wall through this space; if the space still hangs together, all its walls. */
+    /* Take the wall between a and b out, or put it back; then every cell gets back what it had, if nothing else was chosen meanwhile. Back: the whole straight wall through this space; if the space still hangs together, all its walls. */
     function flip(box, a, b) {
       const open = new Set(box.open), k = wall(a, b), one = roomOf(box, a);
       if (!has(one.cells, b)) { open.add(k); return { ...box, open: [...open] }; }
-      box = spread(box); const ax = a[0] === b[0] ? 1 : 0, at = Math.min(a[ax], b[ax]), in_ = pairs(one.cells);
+      box = { ...box, fill: { ...spread(box).fill, ...box.fill } }; const ax = a[0] === b[0] ? 1 : 0, at = Math.min(a[ax], b[ax]), in_ = pairs(one.cells);
       for (const [p, q] of in_) if (p[ax] === at && q[ax] === at + 1) open.delete(wall(p, q));
       if (has(group(one.cells, (p, q) => open.has(wall(p, q))).find(r => has(r, a)), b)) for (const [p, q] of in_) open.delete(wall(p, q));
       return { ...box, open: [...open] };
     }
-    const allWalls = (box, on) => ({ ...spread(box), open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
-    const walls = box => pairs(box.cells).map(([a, b]) => ({ a, b, open: has(roomOf(box, a).cells, b) }));
+    const allWalls = (box, on) => ({ ...box, fill: on ? { ...spread(box).fill, ...box.fill } : spread(box).fill, open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
+    const walls = box => { const at = new Map(rooms(box).flatMap((r, i) => r.cells.map(c => [id(c), i]))); return pairs(box.cells).map(([a, b]) => ({ a, b, open: at.get(id(a)) === at.get(id(b)) })); };
     function grow(box, c) {                                         // a box without walls inside stays without
-      const p = pairs(box.cells), bare = p.length && p.every(([a, b]) => has(roomOf(box, a).cells, b)), cells = [...box.cells, c];
+      const p = walls(box), bare = p.length && p.every(q => q.open), cells = [...box.cells, c];
       return { ...box, cells, open: bare ? pairs(cells).map(([a, b]) => wall(a, b)) : box.open };
     }
     /* Take cells away. What doesn't hang together any more becomes a box of its own: returns the boxes that are left */
@@ -118,22 +119,41 @@
     }
     /* What the user set in "half and half": each half [fields along the wall between them, fields across it], and the share of the first one */
     const halfOf = s => { const two = v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= 1 && n <= 12) ? [...v] : null, a = two(s.a), b = two(s.b), share = Number.isInteger(s.share) && s.share >= 15 && s.share <= 85 ? s.share : 0; return { ...(a && { a }), ...(b && { b }), ...(share && { share }) }; };
-    /* How the boxes are built: {wall in mm, ribs: where feet are hollow, with ribs, holes: where the floor has the holes to push an insert out, infill in %}. All boxes of a design alike; every one of them fits every insert, base and box printed before */
-    const BX = D.geom.box, WHERE = ['none', 'inserts', 'all'], STANDARD = { wall: BX.wall, ribs: 'none', holes: 'all', infill: BX.infill }, built = d => d.weight === 'light' ? BX.light : d.weight === 'own' ? d.make ?? BX.light : STANDARD;
+    /* How boxes are built: STANDARD, what is set for all of them (d.make), and what one box has different (box.own). Every one of them fits every insert, base and box printed before */
+    const BX = D.geom.box, [LOW, HIGH] = BX.infills, usualLayers = ribs => ribs === 'none' ? BX.layers_closed : BX.layers_hollow, STANDARD = { wall: BX.wall, rim: 'plain', ribs: 'none', layers: BX.layers_closed, holes: 'all', infill: BX.infill, under: 'screws', spots: 'corners' };
+    const CHOICES = { wall: BX.walls, rim: ['plain', 'stack'], ribs: ['none', 'inserts', 'all', 'bare'], layers: BX.layers, holes: ['none', 'inserts', 'all'], infill: null, under: ['none', 'screws', 'magnets'], spots: ['corners', 'all'] }, built = (d, box) => ({ ...STANDARD, ...d.make, ...box?.own });
+    const made = m => Object.fromEntries(Object.keys(STANDARD).filter(k => m && typeof m === 'object' && (k === 'infill' ? Number.isFinite(m[k]) : CHOICES[k].includes(m[k]))).map(k => [k, k === 'infill' ? Math.min(HIGH, Math.max(LOW, Math.round(m[k]))) : m[k]]));          // only what makes sense
+    /* What of a box differs from all the others now: {key: value}. It may hold more of its own (box.own), which counts again when all boxes change */
+    const differs = (d, b) => { const all = built(d); return Object.fromEntries(Object.entries(b?.own ?? {}).filter(([k, v]) => v !== all[k])); };
+    /* A change for all boxes (n missing) or for box n only. With another floor the usual number of bottom layers comes along, unless somebody chose one. What is the same as for all boxes is no difference any more: this box follows again */
+    function remake(d, change, n) {
+      const old = built(d, d.boxes[n]), next = { ...change }; if (change.ribs && change.layers === undefined && old.layers === usualLayers(old.ribs)) next.layers = usualLayers(change.ribs);
+      if (n === undefined) return { ...d, make: { ...built(d), ...next } }; const all = built(d), own = Object.fromEntries(Object.entries({ ...d.boxes[n].own, ...next }).filter(([k, v]) => v !== all[k]));
+      return { ...d, boxes: d.boxes.map((b, i) => { if (i !== n) return b; const { own: _, ...rest } = b; if (change.rim === 'stack') rest.fill = {}; return Object.keys(own).length ? { ...rest, own } : rest; }) };
+    }
+    /* Is a box stackable? Only without inserts: they don't pass its rim, so a box that holds one keeps the plain rim. tall = its height in mm */
+    const stacks = (d, b) => built(d, b).rim === 'stack' && !rooms(b).some(r => r.spec), tall = (d, b) => b.units * 7 + (stacks(d, b) ? BX.lip.height : 0);
+    /* What of a box is really built, space by space: {wall, open: [no insert goes in], ribs: [true | 'bare' | false], holes: [...], flat: [closed floor]} */
+    function spaces(m, full) {
+      const ribs = full.map(f => m.ribs === 'all' || (f ? m.ribs !== 'none' : m.ribs === 'bare' && 'bare')), holes = full.map((f, i) => ribs[i] !== 'bare' && (m.holes === 'all' || (m.holes === 'inserts' && f)));
+      return { wall: m.wall > BX.wall && full.every(Boolean) ? BX.wall : m.wall, open: full.map(f => !f), ribs, holes };
+    }
     /* A design from outside (address, storage): only what makes sense stays */
     function clean(d) {
+      const before = q => { const m = q?.make && typeof q.make === 'object' ? q.make : null; if (q?.weight === undefined) return made(m); const old = q.weight === 'light' ? { wall: .84, ribs: 'inserts' } : q.weight === 'own' ? { wall: .84, ribs: 'inserts', ...m, ...(typeof m?.ribs === 'boolean' && { ribs: m.ribs ? 'inserts' : 'none' }) } : {}, out = made(old), hollow = out.ribs === 'inserts' && !(Array.isArray(q.boxes) ? q.boxes : []).some(b => b?.fill && Object.keys(b.fill).length) ? 'none' : out.ribs ?? 'none'; return { ...out, layers: usualLayers(hollow) }; };          // a design from before 2026-12-29: weight = standard, light, or own (then make)
       const seen = new Set(), n = v => Math.min(MOST, Math.max(1, Math.round(+v) || 1)), int = v => Number.isInteger(v) ? v : 0;
-      const out = { base: [n(d?.base?.[0] ?? 4), n(d?.base?.[1] ?? 4)], ...printing(d), plate: ['screws', 'plain', 'none'].includes(d?.plate) ? d.plate : 'screws', weight: ['light', 'own'].includes(d?.weight) ? d.weight : 'standard', want: Object.fromEntries(Object.entries(d?.want && typeof d.want === 'object' ? d.want : {}).filter(([, v]) => Number.isInteger(v) && v >= 0 && v <= 5000)), boxes: [] };
+      const out = { base: [n(d?.base?.[0] ?? 4), n(d?.base?.[1] ?? 4)], ...printing(d), plate: ['screws', 'magnets', 'plain', 'none'].includes(d?.plate) ? d.plate : 'screws', join: d?.join !== false, make: { ...STANDARD, ...before(d) }, want: Object.fromEntries(Object.entries(d?.want && typeof d.want === 'object' ? d.want : {}).filter(([, v]) => Number.isInteger(v) && v >= 0 && v <= 5000)), boxes: [] };
       for (const b of Array.isArray(d?.boxes) ? d.boxes : []) {
         const cells = (Array.isArray(b?.cells) ? b.cells : []).filter(c => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1])).map(c => [c[0], c[1]]); if (!cells.length || new Set(cells.map(id)).size !== cells.length || !oneSpace(cells)) continue;
         const ok = new Set(pairs(cells).map(([p, q]) => wall(p, q))), fill = {};
-        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }) }; }
-        const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }; for (const r of rooms(box)) for (const c of r.cells) { const s = fill[id(c)]; if (s && s.whole === undefined) s.whole = r.cells.length === 1 || !['grid', 'lanes'].includes(D.types.find(t => t.key === s.type).kind); }          // a design from before there was a choice: counted per cell, as it was printed
+        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }), ...(firmed(s.firm) && { firm: firmed(s.firm) }) }; }
+        const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }, own = made(b.own); if (Object.keys(own).length) box.own = own; for (const r of rooms(box)) for (const c of r.cells) { const s = fill[id(c)]; if (s && s.whole === undefined) s.whole = r.cells.length === 1 || !['grid', 'lanes'].includes(D.types.find(t => t.key === s.type).kind); }          // a design from before there was a choice: counted per cell, as it was printed
         if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
       }
       const split = []; for (const p of Array.isArray(d?.split) ? d.split : []) if (Array.isArray(p) && p.length === 4 && p.every(Number.isInteger) && p[0] >= 0 && p[1] >= 0 && p[2] > 0 && p[3] > 0 && p[0] + p[2] <= out.base[0] && p[1] + p[3] <= out.base[1] && !split.some(q => over(p, q))) split.push([...p]);
+      for (const b of out.boxes) for (const r of rooms(b)) if (r.spec && kindOf(r.spec) !== 'saddle') { const cells = near(r.cells), { layers, wall, ends, ...s } = plain(cells, b.units, r.spec), k = q => `insert|${cells.map(id).join(' ')}|${b.units}|${JSON.stringify(q)}`, now = k(plain(cells, b.units, r.spec)); if (out.want[k(s)] !== undefined) out.want[now] ??= out.want[k(s)]; }          // a design from before 2026-12-29: how many of an insert are wanted, though it is built sturdier now
       if (split.length) out.split = split; if (['high', 'one'].includes(d?.lay)) out.lay = d.lay;
-      const m = d?.make, in_ = (l, v, or) => l.includes(v) ? v : or; if (m && typeof m === 'object') out.make = { wall: in_(BX.walls, m.wall, BX.wall), ribs: in_(WHERE, m.ribs, m.ribs === false ? 'none' : 'inserts'), holes: in_(WHERE, m.holes, 'all'), infill: in_(BX.infills, m.infill, BX.infill) }; else if (out.weight === 'own') out.make = { ...BX.light }; return out;          // lay: how the plates are filled, left out: 'few'
+      return out;          // lay: how the plates are filled, left out: 'few'
     }
 
     // ---------- what fits on the printer
@@ -188,23 +208,23 @@
     }
     /* The base as it is printed. The user's parts stay as they are; what this printer can't print in one piece is cut once more, what is left over is filled.
        Returns {list, own: cut by the user, more: parts of the user that were too large, n: how many, seams, tone: a number per part, never the same side by side, of(cell): its part,
-       keys: [[column, row, 1 = the joint runs along x], ...] the crossings of a joint where a key goes, joins: per part its sides with keys, loose: parts that neither a key nor a box holds} */
+       keys: [[column, row, 1 = the joint runs along x], ...] the crossings of a joint where a connection pin goes, loose: parts that neither a pin nor a box holds} */
     const cutUp = new Map(), seenBy = new WeakMap();
     function parts(d) {
-      let out = seenBy.get(d); if (out) return out; const key = JSON.stringify([d.base, d.printer, d.split, d.boxes.map(b => b.cells)]); out = cutUp.get(key); if (out) { seenBy.set(d, out); return out; }
+      let out = seenBy.get(d); if (out) return out; const key = JSON.stringify([d.base, d.printer, d.split, d.join, d.boxes.map(b => b.cells)]); out = cutUp.get(key); if (out) { seenBy.set(d, out); return out; }
       const [nx, ny] = d.base; let list, more = 0; if (!d.split) list = even(d);
       else {
         list = d.split.filter(p => onBed(d, p[2], p[3])); const large = d.split.filter(p => !list.includes(p)); more = large.length;
         if (large.reduce((s, p) => s + p[2] * p[3], 0) > 150) for (const p of large) list = [...list, ...tile(d, cellsOf(p), list)];          // many: each for itself
         const m = map(d, list), left = cellsOf([0, 0, nx, ny]).filter(c => m[c[1] * nx + c[0]] < 0); if (left.length) list = [...list, ...tile(d, left, list)]; list = sorted(list);
       }
-      const m = map(d, list), at = (x, y) => m[y * nx + x], near = list.map(() => new Set()), keys = [], pairs = [], sides = list.map(() => new Set()), tone = [];
+      const m = map(d, list), at = (x, y) => m[y * nx + x], near = list.map(() => new Set()), keys = [], pairs = [], tone = [];
       for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) for (const [a, b] of [[1, 0], [0, 1]]) {
         if (x + a >= nx || y + b >= ny) continue; const p = at(x, y), q = at(x + a, y + b); if (p === q) continue; near[p].add(q); near[q].add(p);
-        if (x + b < nx && y + a < ny && at(x + b, y + a) === p && at(x + 1, y + 1) === q) { keys.push(b ? [x + 1, y + 1, 1] : [x + 1, y + 1, 0]); pairs.push([p, q]); sides[p].add(b ? 'b' : 'r'); sides[q].add(b ? 'f' : 'l'); }          // the bar across the joint lies in one part on either side
+        if (d.join && x + b < nx && y + a < ny && at(x + b, y + a) === p && at(x + 1, y + 1) === q) { keys.push(b ? [x + 1, y + 1, 1] : [x + 1, y + 1, 0]); pairs.push([p, q]); }          // the bar across the joint lies in one part on either side
       }
       list.forEach((_, i) => { let t = 0; while ([...near[i]].some(j => j < i && tone[j] === t)) t++; tone.push(t); });
-      out = { list, own: !!d.split, more, n: list.length, loose: loose(d, list, pairs, m), seams: seams(list), tone, of: c => m[c[1] * nx + c[0]], keys, joins: sides.map(s => [...'lrfb'].filter(k => s.has(k)).join('')) };
+      out = { list, own: !!d.split, more, n: list.length, loose: loose(d, list, pairs, m), seams: seams(list), tone, of: c => m[c[1] * nx + c[0]], keys };
       if (cutUp.size > 300) cutUp.clear(); cutUp.set(key, out); seenBy.set(d, out); return out;
     }
     /* The design with these parts, as the user wants them: they stay, whatever happens to the boxes */
@@ -250,56 +270,109 @@
     // ---------- pieces, their names, time and weight
     const near = cells => { const [a] = S.range(cells, 0), [b] = S.range(cells, 1); return [...cells].map(c => [c[0] - a, c[1] - b]).sort((p, q) => p[1] - q[1] || p[0] - q[0]); };
     const shape = cells => { const [a, b] = S.range(cells, 0), [c, d] = S.range(cells, 1), w = b - a + 1, h = d - c + 1; if (w * h === cells.length) return `${w} x ${h}`; const n = S.corners(cells).flat().filter(q => !q.convex).length; return `${n === 1 ? 'L' : 'shape'} of ${cells.length} cells`; };
+    // ---------- how sturdy an insert is: spec.firm = 'light' | 'strong' | 'heavy', {wall, ends: 'tee' | 'arch' | 'frame', layers} of its own, or left out: what this space needs
+    const IS = D.geom.insert, LEVELS = IS.levels, kindOf = spec => D.types.find(t => t.key === spec.type).kind;
+    /* How far the weakest wall gives way at its top, in mm, when a finger pushes with 5 N (half a kilo). One-line formulas for about 1000 calculations with finite elements over 24 inserts in their boxes; not measured on a print. A wall whose end is free slides along the box and leans over; where the ends are joined or closed all around it can only bend.
+       Plates that are not joined help little on a long wall: the click would have to hold them down, and it can't */
+    function gives(cells, units, spec) {
+      if (kindOf(spec) === 'saddle') return 0; const L = S.layout(cells, spec), sides = [0, 1].map(k => { const [i, j] = S.range(cells, k); return [(i - .5) * 42 + S.IN, (j + .5) * 42 - S.IN]; }), H = units * 7 - 8.6 - S.raised(units, spec) * 7, twist = [0, 1].every(r => L.walls.filter(w => w.run === r).length === 1) ? H * H / 1200 : 0; let most = 0;          // twist: one wall each way, an open cross
+      for (const w of L.walls) {
+        const [lo, hi] = sides[w.run], cross = L.walls.filter(o => o.run !== w.run && o.from < w.at && o.to > w.at).flatMap(o => [o.at - o.t / 2, o.at + o.t / 2]).filter(v => v > w.from && v < w.to).sort((x, y) => x - y), cuts = [Math.max(lo, w.from), ...cross, Math.min(hi, w.to)];
+        const shut = s => L.ends?.all || (L.ends && w.run !== L.ends.across && w.at > (L.ends.from ?? -1e9) - .1 && w.at < (L.ends.to ?? 1e9) + .1) || L.tees?.some(q => q.shut && q.run === w.run && q.s === s && q.a < w.at && q.b > w.at);
+        for (let k = 0; k + 1 < cuts.length; k += 2) {
+          const c = cuts[k + 1] - cuts[k], free = (!k && w.from <= lo && !shut(-1)) || (k + 2 >= cuts.length && w.to >= hi && !shut(1)); if (c < 1) continue;
+          most = Math.max(most, (free ? (L.tees ? c * c / 95 : c * c / 60 + twist) : c * c / (L.windows?.length || L.tees ? 870 : 1000)) / w.t ** 3);
+        }
+      }
+      return most;
+    }
+    /* Automatic: the lightest one that is about as sturdy as those that proved themselves in use */
+    const needs = (cells, units, spec) => ['light', 'strong'].find(k => gives(cells, units, { ...spec, ...LEVELS[k] }) <= IS.gives) ?? 'heavy';
+    /* spec with wall, ends and layers as they are built, for shapes.js */
+    function sturdy(cells, units, spec) {
+      const { firm, wall, ends, layers, ...rest } = spec; if (kindOf(spec) === 'saddle') return rest; return { ...rest, ...(firm && typeof firm === 'object' ? firm : LEVELS[firm] ?? LEVELS[needs(cells, units, rest)]) };
+    }
+    const firmed = f => { if (typeof f === 'string') return has1(LEVELS, f) ? f : null; if (!f || typeof f !== 'object') return null; return { layers: IS.layers.includes(f.layers) ? f.layers : LEVELS.light.layers, ...((IS.walls.includes(f.wall) || f.wall === 'up') && { wall: f.wall }), ...(['tee', 'arch', 'frame'].includes(f.ends) && { ends: f.ends }) }; };          // only what makes sense
+    /* The weight of an insert in g, without building it */
+    function insertGrams(d, cells, units, spec) {
+      const s = plain(cells, units, spec), up = S.raised(units, s) * 7, low = S.floorOf(cells, s), top = units * 7 - IS.below_rim - BX.floor; return grams(zones({ kind: 'insert', args: [near(cells), units, s] }, { size: [0, 0, top], volume: (cells.length * 1764 - corner(cells)) * (low + up) + S.area(cells, s) * (top - low - up) - S.holes(cells, units, s) }), 2, who(d));
+    }
     /* spec with only what matters for this space: two pieces with the same key are the same print */
-    function plain(cells, units, spec) {
+    function plain(cells, units, given) {
+      const spec = sturdy(cells, units, given);
       const k = D.types.find(t => t.key === spec.type).kind, s = { type: spec.type };
       if (k === 'own') Object.assign(s, { cols: spec.cols, rows: spec.rows }); if ((k === 'grid' || k === 'lanes') && spec.whole && cells.length > 1) s.whole = true; if (k === 'half') Object.assign(s, halfOf(spec)); if (k === 'saddle') { s.pliers = spec.pliers; if (spec.grooves) s.grooves = S.layout(cells, spec).grooves; }
       if (k !== 'saddle') s.up = S.raised(units, spec); if (spec.turn && (k === 'lanes' || k === 'half' || (k === 'saddle' && S.layout(cells, spec).canTurn))) s.turn = true;
+      if (k === 'saddle') return s; const { wall, ends, layers, ...usual } = spec, L = S.layout(cells, usual), thick = l => l.walls.map(w => w.t).join(), now = { ...usual, ...(ends && { ends }) };
+      s.layers = layers; const as = v => thick(S.layout(cells, { ...now, wall: v })); if (wall && as(wall) !== as()) s.wall = wall === 'up' ? IS.walls.find(v => as(v) === as(wall)) ?? wall : wall; if (ends && !L.ends?.all && (ends === 'frame' || !(L.ends && L.lanes && !L.halves))) s.ends = ends;          // what changes nothing here isn't named
       return s;
+    }
+    /* Which level a spec is, as it is built in this space; null = one of its own */
+    const levelOf = (cells, units, spec) => { const k = JSON.stringify(plain(cells, units, spec)); return Object.keys(LEVELS).find(l => JSON.stringify(plain(cells, units, { ...spec, firm: l })) === k) ?? null; };
+    function firmName(cells, units, s) {
+      const { wall, ends, layers, ...rest } = s, l = levelOf(cells, units, { ...rest, firm: { wall, ends, layers } }); if (l) return l === 'light' ? '' : `, ${l}`;
+      return [wall && (wall === 'up' ? 'thicker walls' : `walls ${wall}`), { tee: 'T-shaped ends', arch: 'joined ends', frame: 'closed all around' }[ends], layers !== LEVELS.light.layers && `${layers} floor layers`].filter(Boolean).map(q => `, ${q}`).join('');
     }
     function insertName(cells, units, s) {
       const L = S.layout(cells, s), t = D.types.find(q => q.key === s.type), n = cells.length === 1 ? '' : `, ${shape(cells).replace(/^(\d+ x \d+)$/, '$1 cells')}`, up = S.raised(units, s), lines = run => L.walls.filter(w => w.run === run).length + 1;
       const what = t.kind === 'saddle' ? `Pliers saddle${s.grooves ? ` for ${L.pliers}` : ''}, up to ${s.pliers} mm` : t.kind === 'own' ? (s.cols * s.rows === 1 ? 'Open tray' : Math.min(s.cols, s.rows) === 1 ? `${s.cols * s.rows} lanes` : `${s.cols} x ${s.rows} fields`) : t.kind === 'lanes' ? `${L.lanes} lanes` : t.kind === 'grid' && S.isRect(cells) ? `${lines(1)} x ${lines(0)} grid` : t.kind === 'grid' && !s.whole ? `${t.one} in every cell` : t.kind === 'half' && (s.a || s.b || s.share) ? `Half and half, ${L.halves.map(h => (L.across ? h.n : [...h.n].reverse()).join(' x ')).join(' and ')}` : t.one;
-      return `${what}${n}, ${units} high${up && t.kind !== 'saddle' ? `, raised ${up}` : ''}${s.turn ? ', turned' : ''}`;
+      return `${what}${n}, ${units} high${up && t.kind !== 'saddle' ? `, raised ${up}` : ''}${s.turn ? ', turned' : ''}${t.kind === 'saddle' ? '' : firmName(cells, units, s)}`;
     }
     /* Everything of a design that can be printed: [{key, kind, name, fil, n, args (for shapes.js), spots: where it stands, [column, row] of its first cell}] */
     function pieces(d) {
-      const out = new Map(), add = ({ spot, ...q }) => { const o = out.get(q.key); if (o) { o.n++; o.spots.push(spot); } else out.set(q.key, { ...q, n: 1, spots: [spot] }); };
+      const out = new Map(), from = new Map(), add = ({ spot, box, ...q }) => { const o = out.get(q.key); if (o) { o.n++; o.spots.push(spot); } else out.set(q.key, { ...q, n: 1, spots: [spot] }); if (box !== undefined) from.set(q.key, (from.get(q.key) ?? new Set()).add(box + 1)); };
       if (d.plate !== 'none') {
-        const p = parts(d), side = { l: 'left', r: 'right', f: 'front', b: 'back' };
-        p.list.forEach(([x, y, a, b], i) => { const all = d.plate === 'screws', j = all ? `${b > 1 ? 'lr' : ''}${a > 1 ? 'fb' : ''}` : p.joins[i], tell = all ? '' : j;          // a base for screws has pockets for keys on every side, so another one can be joined at any time
-          add({ key: `base|${a}x${b}|${d.plate}${tell && `|${tell}`}`, kind: 'base', name: `Base ${a} x ${b}${d.plate === 'screws' ? ', for screws' : ''}${tell && `, keys ${[...tell].map(k => side[k]).join(', ')}`}`, fil: 3, args: [a, b, d.plate === 'screws', j], spot: [x, y] }); });
-        for (const spot of p.keys) add({ key: 'key', kind: 'key', name: 'Key between two parts of the base', fil: 3, args: [], spot });
-        if (d.plate === 'screws' && !p.keys.length && Math.max(...d.base) > 1) out.set('key', { key: 'key', kind: 'key', name: 'Key to join another base', fil: 3, args: [], n: 0, spare: Math.max(...d.base) - 1, spots: [] });          // on offer, not chosen: one side of keys
+        const p = parts(d), kind = { plain: false, screws: true, magnets: 'magnets' }[d.plate];          // pockets for pins on every edge, so another base can be joined at any time; at the crossings, so an edge of one cell has none
+        for (const [x, y, a, b] of p.list) add({ key: `base|${a}x${b}|${d.plate}${d.join ? '' : '|alone'}`, kind: 'base', name: `Base ${a} x ${b}${kind ? `, for ${d.plate}` : ''}${d.join ? '' : ', no connections'}`, fil: 3, args: [a, b, kind, d.join ? `${b > 1 ? 'lr' : ''}${a > 1 ? 'fb' : ''}` : ''], spot: [x, y] });
+        for (const spot of p.keys) add({ key: 'key', kind: 'key', name: 'Connection pin', fil: 3, args: [], spot });
+        if (d.join && !p.keys.length && Math.max(...d.base) > 1) out.set('key', { key: 'key', kind: 'key', name: 'Connection pin, to join another base', fil: 3, args: [], n: 0, spare: Math.max(...d.base) - 1, spots: [] });          // on offer, not chosen: pins for one side
       }
-      for (const b of d.boxes) {
+      for (const [box, b] of d.boxes.entries()) {
         const cells = near(b.cells), [a] = S.range(b.cells, 0), [c] = S.range(b.cells, 1), all = rooms(b).map(r => ({ full: !!r.spec, cells: r.cells.map(q => [q[0] - a, q[1] - c]).sort((p, q) => p[1] - q[1] || p[0] - q[0]) })).sort((p, q) => p.cells[0][1] - q.cells[0][1] || p.cells[0][0] - q.cells[0][0]), rs = all.map(r => r.cells);
         const how = rs.length === cells.length || cells.length === 1 ? '' : rs.length === 1 ? ', no walls inside' : `, ${rs.length} spaces`;
-        const m = built(d), at = k => all.map(r => m[k] === 'all' || m[k] === 'inserts' && r.full), ribs = at('ribs'), holes = at('holes'), yes = l => l.some(Boolean), every = l => l.every(Boolean);
-        const light = m.wall === BX.wall && m.infill === BX.infill && !yes(ribs) && every(holes) ? null : { wall: m.wall, ribs, infill: m.infill, ...(!every(holes) && { holes }) }, L_ = d.weight === 'light';          // null: the standard box
-        const flat = [L_ ? 'light' : m.wall !== BX.wall && `walls ${m.wall.toFixed(1)}`, m.ribs !== 'none' && (every(ribs) ? !L_ && 'ribs' : yes(ribs) ? `${L_ ? '' : 'ribs, '}closed floor in empty spaces` : light && 'closed floor'), !every(holes) && (yes(holes) ? 'holes only under inserts' : 'no holes'), m.infill !== BX.infill && `${m.infill} % infill`].filter(Boolean).map(t => `, ${t}`).join('');
-        add({ key: `box|${rs.map(r => r.map(id).join(' ')).join('/')}|${b.units}${light ? `|${JSON.stringify(light)}` : ''}`, kind: 'box', name: `Box ${shape(cells)}, ${b.units} high${how}${flat}`, fil: 1, args: [cells, b.units, rs, light], spot: [a, c], big: tooBig(d, b.cells) });
+        const q = spaces(built(d, b), all.map(r => r.full)), yes = l => l.some(Boolean), every = l => l.every(Boolean), hollow = yes(q.ribs), closed = !every(q.ribs), heavy = q.wall > BX.wall, lip = stacks(d, b), m = { ...built(d, b), ...(cells.length === 1 && { spots: 'corners' }) }; if (!closed && rs.length === 1 && !lip && m.under !== 'magnets') m.infill = BX.infill;          // what makes no difference in this box: one cell has only outer corners, and nothing in it is filled
+        const plainBox = !lip && q.wall === BX.wall && m.infill === BX.infill && !hollow && every(q.holes) && m.layers === BX.layers_closed, how_ = plainBox ? null : { wall: q.wall, ribs: q.ribs, holes: q.holes, infill: m.infill, layers: m.layers, ...(hollow && { bottom: +(m.layers * .2).toFixed(1) }), ...(heavy && { open: q.open }), ...(lip && { lip }) }, under = m.under === 'none' ? false : `${m.under}${m.spots === 'all' ? ' all' : ''}`;          // null: the standard box
+        const flat = [lip && 'stackable', q.wall !== BX.wall && `walls ${q.wall.toFixed(1)}${heavy && !every(q.open) ? ' in empty spaces' : ''}`, hollow && [...new Set(q.ribs)].map(r => ({ true: 'ribs', bare: 'classic hollow bottom', false: 'closed floor in empty spaces' })[r]).sort((x, y) => (y === 'ribs') - (x === 'ribs')).join(', '), m.layers !== usualLayers(hollow ? 'all' : 'none') && `${m.layers} bottom layers`,
+          !q.ribs.every(r => r === 'bare') && !every(q.holes.filter((_, i) => q.ribs[i] !== 'bare')) && (yes(q.holes) ? 'holes only under inserts' : 'no push-out holes'), under !== 'screws' && (under ? `${m.under === 'magnets' ? 'magnet' : 'screw'} holes${m.spots === 'all' ? ' in every cell' : ''}` : 'no holes underneath'), m.infill !== BX.infill && `${m.infill} % infill`].filter(Boolean).map(t => `, ${t}`).join('');
+        add({ key: `box|${rs.map(r => r.map(id).join(' ')).join('/')}|${b.units}${how_ ? `|${JSON.stringify(how_)}` : ''}${under === 'screws' ? '' : `|${under || 'nothing'} below`}`, kind: 'box', name: `Box ${shape(cells)}, ${b.units} high${how}${flat}`, fil: 1, box, args: [cells, b.units, rs, how_, under], spot: [a, c], big: tooBig(d, b.cells) });
       }
-      for (const b of d.boxes) for (const r of rooms(b)) if (r.spec) {
-        const cells = near(r.cells), s = plain(cells, b.units, r.spec); add({ key: `insert|${cells.map(id).join(' ')}|${b.units}|${JSON.stringify(s)}`, kind: 'insert', name: insertName(cells, b.units, s), fil: 2, args: [cells, b.units, s], big: tooBig(d, r.cells), spot: [S.range(r.cells, 0)[0], S.range(r.cells, 1)[0]] });
+      for (const [box, b] of d.boxes.entries()) for (const r of rooms(b)) if (r.spec) {
+        const cells = near(r.cells), s = plain(cells, b.units, r.spec); add({ key: `insert|${cells.map(id).join(' ')}|${b.units}|${JSON.stringify(s)}`, kind: 'insert', name: insertName(cells, b.units, s), fil: 2, box, args: [cells, b.units, s], big: tooBig(d, r.cells), spot: [S.range(r.cells, 0)[0], S.range(r.cells, 1)[0]] });
       }
-      return [...out.values()];
+      const all = [...out.values()], apart = tell => { const l = new Map(); for (const q of all) l.set(q.name, [...l.get(q.name) ?? [], q]); for (const s of l.values()) if (s.length > 1) for (const q of s) if (from.has(q.key)) q.name += tell(q); };          // different pieces that would be called the same: which box of the plan it is, or is for; both in one box: where in it
+      apart(q => { const n = [...from.get(q.key)], most = n.slice(0, 4), more = n.length - most.length; return `, ${n.length > 1 ? 'boxes' : 'box'} ${most.length > 1 && !more ? `${most.slice(0, -1).join(', ')} and ${most.at(-1)}` : most.join(', ')}${more ? ` and ${more} more` : ''} of the plan`; });
+      apart(q => ` at column ${q.spots[0][0] + 1}, row ${q.spots[0][1] + 1}`);
+      return all;
     }
     /* What is printed: the pieces with the number wanted; not what is larger than the printer */
     const chosen = (d, list) => list.map(q => ({ ...q, n: d.want[q.key] ?? q.n })).filter(q => q.n && !q.big);
+    /* How many holes from below a cell has: for screws or magnets, at the outer corners of the box or in all four of its own */
+    const spotsOf = (cells, c, under) => !under ? 0 : String(under).endsWith('all') ? 4 : AROUND.filter(([x, y]) => !has(cells, [c[0] + x, c[1] + y]) && !has(cells, [c[0] - y, c[1] + x])).length;
+    /* What holds the boxes to the base: {screws, magnets: how many to buy for all of it, other: [boxes made for the other kind], none: [boxes without holes]}; the last two only for a base that takes screws or magnets */
+    function held(d) {
+      const out = { screws: 0, magnets: 0, other: [], none: [] }, on = ['screws', 'magnets'].includes(d.plate);
+      d.boxes.forEach((b, i) => {
+        const m = built(d, b), n = m.under === 'none' ? 0 : b.cells.reduce((s, c) => s + spotsOf(b.cells, c, m.spots === 'all' ? 'all' : 'corners'), 0); if (on && m.under !== d.plate) out[n ? 'other' : 'none'].push(i);
+        if (m.under === 'magnets') out.magnets += n * (d.plate === 'magnets' ? 2 : 1); if (m.under === 'screws' && d.plate === 'screws') out.screws += n;          // magnets: one in the box, one in the base
+      });
+      return out;
+    }
     /* What decides time and weight of a piece: its zones [{z0, z1, a...}] in mm; one layer takes q0 + the sum of the areas (or lengths) times their factors in P.times */
     function zones(q, m) {
       const top = m.size[2];
       if (q.kind === 'base' || q.kind === 'key') return [{ z0: 0, z1: top, base: m.volume / top }];
       if (q.kind === 'box') {
         const [cells, units, rs, how] = q.args, sum = (list, f) => list.reduce((s, c) => s + f(c), 0), out = sum(cells, c => AROUND.filter(d => !has(cells, [c[0] + d[0], c[1] + d[1]])).length) * 42, mid = pairs(cells).filter(([a, b]) => !rs.some(r => has(r, a) && has(r, b))).length * 42;
-        if (!how) return [{ z0: 0, z1: 5.6, foot: cells.length }, { z0: 5.6, z1: top, out, mid }];
-        const count = (rib, hole) => rs.reduce((s, r, i) => s + (how.ribs[i] === rib && (how.holes?.[i] !== false) === hole ? r.length : 0), 0), solid = count(false, true), plug = count(false, false), more = (how.infill - BX.infill) / 100, t = S.thinned(units, how.wall), zone = (z0, z1, l) => ({ z0, z1, ...l }), thick = { out, mid, fill: mid * 1.2 * more };          // fill: mm2 of plastic more (or less) than with the usual infill, in solid feet and in the thick walls between two spaces
-        const foot = zone(0, 5.6, { foot: solid, plug, ribs: count(true, true), cross: count(true, false), fill: (solid * 700 + plug * 1000) * more });          // feet: closed or with ribs, each with or without its hole
-         return t ? [foot, zone(5.6, t.from, thick), zone(t.from, t.to, { [how.wall < .9 ? 'w84' : 'w100']: out + mid }), zone(t.to, top, thick)] : [foot, zone(5.6, top, thick)];
+        const under = q.args[4], bores = c => spotsOf(cells, c, under), magnet = String(under).startsWith('magnets'), zone = (z0, z1, l) => ({ z0, z1, ...l });          // holes for screws in a foot: at the outer corners, or at all four of every cell
+        if (!how) return [zone(0, 5.6, { foot: cells.length, [magnet ? 'sunk' : 'drill']: sum(cells, bores) }), zone(5.6, top, { out, mid })];
+        const count = (rib, hole) => rs.reduce((s, r, i) => s + (how.ribs[i] === rib && (how.holes?.[i] !== false) === hole ? r.length : 0), 0), solid = count(false, true), plug = count(false, false), bare = count('bare', false) + count('bare', true), ribs = count(true, true), cross = count(true, false), more = (how.infill - BX.infill) / 100, t = how.wall < BX.wall && S.thinned(units, how.wall, how.lip), high = units * 7 - (how.lip ? 1.4 : 0), rim = how.lip ? [zone(high, top, { out, lip: out })] : [];          // lip: mm of stacking rim, what it takes more than a wall
+        const less = ((how.layers ?? BX.layers_closed) - BX.layers_closed) * .2 * (1 - how.infill / 100) / 5.6, low = how.bottom ?? .8, feet = rs.flatMap((r, i) => r.map(c => [how.ribs[i], bores(c)])), open = how.open ? sum(cells, c => how.open[rs.findIndex(r => has(r, c))] ? AROUND.filter(d => !has(cells, [c[0] + d[0], c[1] + d[1]])).length : 0) * 42 : 0;          // open: mm of outer wall that is thicker
+        const thick = { out, mid, fill: mid * 1.2 * more, ...(open && { heavy: open }) };          // fill: mm2 of plastic more (or less) than with the usual infill and bottom, in solid feet and in the thick walls between two spaces
+        const foot = zone(0, 5.6, { foot: solid, plug, ribs, cross, bare, [magnet ? 'sunk' : 'drill']: sum(feet, ([r, n]) => r ? 0 : n), [magnet ? 'pit' : 'bore']: sum(feet, ([r, n]) => r ? n : 0), fill: (solid * 700 + plug * 1000) * more + (solid * 1000 + plug * 1300) * less }), sole = low - .8 && ribs + cross + bare ? [zone(0, 5.6, { extra: 1300 * (ribs + cross + bare) * (low - .8) / 5.6 })] : [];          // feet: closed, with ribs or classic, the first two each with or without the hole to push out; extra: a thicker or thinner bottom of hollow feet
+        return t ? [foot, ...sole, zone(5.6, t.from, thick), zone(t.from, t.to, { ...(how.wall < .9 ? { w84: out + mid, in84: mid } : { w100: out + mid, in100: mid }) }), zone(t.to, high, thick), ...rim] : [foot, ...sole, zone(5.6, high, thick), ...rim];
       }
       const [cells, units, s] = q.args, L = S.layout(cells, s), up = S.raised(units, s) * 7, area = cells.length * 1764 - corner(cells), low = S.floorOf(cells, s), list = [{ z0: 0, z1: low, floor: area }]; if (up) list.push({ z0: low, z1: low + up, block: area });
-      const rest = m.volume - area * (low + up); if (rest > 1) list.push({ z0: low + up, z1: top, ...(L.ridges ? { ridge: rest / (top - low - up) } : { walls: rest / (top - low - up), [L.size[0] < 10 ? 'thin' : 'thick']: crossings(cells, L) }) });
+      const rest = m.volume - area * (low + up), stoutest = Math.max(0, ...L.walls.map(w => w.t)), small = Math.min(...L.size ?? [99]) < 10, row = L.lanes || L.halves, kind = row ? (small ? 'thin' : 'thick') : small && s.ends === 'frame' ? 'snug' : stoutest < 1 ? 'thin' : 'thick'; if (rest > 1) list.push({ z0: low + up, z1: top, ...(L.ridges ? { ridge: rest / (top - low - up) } : { walls: rest / (top - low - up), [kind]: crossings(cells, L) + (kind === 'snug' ? L.walls.length + 1 : 0), gaps: L.windows?.length ?? 0, lanes: L.lanes ? L.walls.length : 0, stout: stoutest > 1.5 && kind !== 'snug' ? crossings(cells, L) + L.walls.length : 0 }) });          // crossings of thin and of thick walls; snug: how many small fields closed on all sides, each of them slow because of its short sides
       return list;
     }
     const crossings = (cells, L) => { const on = c => has(cells, c), at = v => Math.round(v / 42); return L.walls.filter(w => w.run).reduce((n, a) => n + L.walls.filter(b => !b.run && a.at > b.from && a.at < b.to && on([at(a.at), at(b.at)])).length, 0); };
@@ -307,7 +380,7 @@
     const grams = (zs, fil, P) => P.heavy[fil - 1] * zs.reduce((s, z) => s + (z.z1 - z.z0) * Object.entries(P.times.g).reduce((t, [k, v]) => t + (z[k] || 0) * v, 0), 0);
     /* What all boxes of a design take together, built like this: {g, min}; without the start of a print, to compare two ways */
     function boxes(d, way = {}) {
-      const P = who(d), start = P.times.start * P.rate[0] / 60; let g = 0, min = 0; for (const q of pieces({ ...d, ...way, plate: 'none' })) if (q.kind === 'box' && !q.big) { const z = zones(q, { size: [0, 0, q.args[1] * 7] }); g += q.n * grams(z, 1, P); min += q.n * (minutes([z], 1, P) - start); } return { g, min };
+      const P = who(d), start = P.times.start * P.rate[0] / 60; let g = 0, min = 0; for (const q of pieces({ ...d, ...way, plate: 'none' })) if (q.kind === 'box' && !q.big) { const z = zones(q, { size: [0, 0, q.args[1] * 7 + (q.args[3]?.lip ? BX.lip.height : 0)] }); g += q.n * grams(z, 1, P); min += q.n * (minutes([z], 1, P) - start); } return { g, min };
     }
     const secs = (z, fil, P) => P.times.each[like(fil)] + Object.entries(P.times.s).reduce((t, [k, v]) => t + (z[k] || 0) * v, 0);
     /* A plate: every layer takes as long as its lines, at least the time a layer of this filament needs to cool (P.least: measured, and its setting), but the nozzle goes slower only down to a limit (times.most). zs = the zones of each piece on it, fil = its filament, or one per piece */
@@ -330,54 +403,71 @@
     }
 
     // ---------- plates
-    /* A plate that is being filled: put(width, depth) finds a free place, from the back, left to right, and says whether there was one; done() = [[x, y], ...] around the plate's centre, all of it moved to the middle.
+    /* A plate that is being filled: put(width, depth) finds a free place and says whether there was one; done() = [[x, y, turned by 90 degrees], ...] around the plate's centre, all of it moved to the middle.
+       gap = between two pieces; turn = pieces may be turned by 90 degrees; far = only the first piece comes closer to the edge than 3 mm, and the place next to the printer's corner is taken last; rule = which free place is taken: 0 the one nearest to the back, 1 nearest to the left, 2 where the piece reaches least far to the front.
        The front left corner (P.corner, X1 Carbon 18 x 28), and whatever is outside P.area, belong to the printer */
-    function sheet(P, gap = 6) {
+    function sheet(P, { gap = 6, turn = true, rule = 0, far = false } = {}) {
       const [x0, y0, x1, y1] = P.area, W = x1 - x0, H = y1 - y0, [cx, cy] = P.corner || [0, 0], on = [], E = .01;          // y from the back edge
       const inside = (q, x, y, m, c) => x >= m - E && y >= m - E && x + q.w <= W - m + E && y + q.h <= H - m + E && !(cx && x < cx + c && y + q.h > H - cy - c), clear = (x, y, w, h) => on.every(q => x >= q.x + q.w + gap - E || x + w + gap <= q.x + E || y >= q.y + q.h + gap - E || y + h + gap <= q.y + E);
-      function put(w, h) {
-        for (const [m, c] of on.length ? [[3, 2]] : [[3, 2], [2, .5]]) {          // a piece of its own may come closer to the edge
-          const xs = [...new Set([m, ...on.map(q => q.x + q.w + gap)])].sort((a, b) => a - b), ys = [...new Set([m, ...on.map(q => q.y + q.h + gap)])].sort((a, b) => a - b), at = q => { for (const y of ys) for (const x of q) if (inside({ w, h }, x, y, m, c) && clear(x, y, w, h)) return { x, y, w, h, m, c }; };
-          const p = at(xs) ?? (cx && at([cx + c])); if (p) { on.push(p); return true; }
+      const worth = [(x, y) => y * 1e4 + x, (x, y) => x * 1e4 + y, (x, y, w, h) => (y + h) * 1e4 + x][rule];
+      function put(w, h, fixed = !turn) {
+        for (const [m, c] of far && on.length ? [[3, 2]] : [[3, 2], [2, .5]]) {                     // closer to the edge only where there is no other room: a box of six cells is as wide as the plate; far: only a piece on its own
+          const xs = [...new Set([m, ...(cx ? [cx + c] : []), ...on.map(q => q.x + q.w + gap)])], ys = [...new Set([m, ...on.map(q => q.y + q.h + gap)])]; let best = null;
+          for (const [a, b, r] of fixed || Math.abs(w - h) < E ? [[w, h, 0]] : [[w, h, 0], [h, w, 1]]) for (const y of ys) for (const x of xs) { const v = worth(x, y, a, b) + r * .5 + (far && cx && x === cx + c ? 1e9 : 0); if ((!best || v < best.v) && inside({ w: a, h: b }, x, y, m, c) && clear(x, y, a, b)) best = { x, y, w: a, h: b, r, m, c, v }; }
+          if (best) { on.push(best); return true; }
         }
         return false;
       }
       function done() {
         const lo = k => Math.min(...on.map(q => q[k])), hi = (k, s) => Math.max(...on.map(q => q[k] + q[s])), dx = (W - lo('x') - hi('x', 'w')) / 2, dy = (H - lo('y') - hi('y', 'h')) / 2, fits = (a, b) => on.every(q => inside(q, q.x + a, q.y + b, Math.min(q.m, 2), q.c)); let to = [0, 0];
         for (let k = 0; k <= 40; k++) { const t = 1 - k / 40; if (fits(dx, dy * t)) { to = [dx, dy * t]; break; } if (fits(dx * t, dy)) { to = [dx * t, dy]; break; } }          // too close to that corner: further back, or further right
-        const ox = (x0 + x1 - P.bed[0]) / 2 - W / 2, oy = (y0 + y1 - P.bed[1]) / 2 + H / 2; return on.map(q => [q.x + to[0] + q.w / 2 + ox, oy - q.y - to[1] - q.h / 2]);
+        const ox = (x0 + x1 - P.bed[0]) / 2 - W / 2, oy = (y0 + y1 - P.bed[1]) / 2 + H / 2; return on.map(q => [q.x + to[0] + q.w / 2 + ox, oy - q.y - to[1] - q.h / 2, q.r]);
       }
       return { put, done };
     }
-    /* Pieces on one plate, [[index, x, y], ...] around its centre, or null when they don't fit */
-    function pack(sizes, P, gap) { const order = sizes.map((_, i) => i).sort((a, b) => sizes[b][1] - sizes[a][1] || sizes[b][0] - sizes[a][0]), t = sheet(P, gap); return order.every(i => t.put(...sizes[i])) ? t.done().map(([x, y], n) => [order[n], x, y]) : null; }
+    /* Pieces on one plate, [[index, x, y, turned], ...] around its centre, or null when they don't fit */
+    function pack(sizes, P, gap) { const order = sizes.map((_, i) => i).sort((a, b) => sizes[b][1] - sizes[a][1] || sizes[b][0] - sizes[a][0]), t = sheet(P, { gap }); return order.every(i => t.put(...sizes[i])) ? t.done().map(([x, y, r], n) => [order[n], x, y, r]) : null; }
+    /* Ways to lay the same pieces: in which order, turned or not, how close. The first ones are the calmest to look at; a later one only counts when it needs fewer plates */
+    const ORDERS = [(a, b) => b[1] - a[1] || b[0] - a[0], (a, b) => b[0] * b[1] - a[0] * a[1], (a, b) => Math.max(...b) - Math.max(...a) || Math.min(...b) - Math.min(...a), (a, b) => b[0] - a[0] || b[1] - a[1]], CALM = { gap: 6, turn: false, order: 0, rule: 0 }, TRIES = [CALM, { ...CALM, far: true }, ...[6, 3].flatMap(gap => [false, true].flatMap(turn => ORDERS.flatMap((_, order) => [0, 1, 2].map(rule => ({ gap, turn, order, rule }))))).slice(1)];
+    /* For many pieces, where trying all of them takes too long: those that found the fewest plates in 660 random sets */
+    const BEST = [...TRIES.slice(0, 2), ...[[3, 1, 1, 1], [3, 1, 1, 0], [3, 1, 1, 2], [3, 1, 3, 1], [6, 1, 0, 1], [3, 1, 2, 0], [3, 0, 3, 0], [6, 1, 0, 2], [3, 1, 0, 2]].map(([gap, turn, order, rule]) => ({ gap, turn: !!turn, order, rule }))];
+    /* No filling needs fewer plates than this: by area, and because two pieces that are both larger than half of the plate never share one */
+    function least(sizes, P, gap = 3) { const [x0, y0, x1, y1] = P.area, W = x1 - x0 - 4 + gap, H = y1 - y0 - 4 + gap, sum = sizes.reduce((s, [w, h]) => s + (w + gap) * (h + gap), 0), large = sizes.filter(([w, h]) => 2 * (Math.min(w, h) + gap) > Math.max(W, H)).length; return Math.max(1, large, Math.ceil(sum / (W * H) - 1e-6)); }
 
-    const WAYS = ['few', 'high', 'one'], KINDS = ['base', 'box', 'insert', 'key'];
+    const WAYS = ['few', 'high', 'one'], KINDS = ['base', 'box', 'insert', 'key'], laid = new WeakMap();          // laid = where the pieces lie, kept per printer and filaments: the page asks again after every change
     /* May these filaments share a plate? Only with much the same temperatures */
     const mixes = (fils, P) => { const on = fils.map(f => P.fil[f - 1]), apart = i => Math.max(...on.map(f => f.heat[i])) - Math.min(...on.map(f => f.heat[i])); return new Set(on.map(f => ({ fibre: 'petg' })[f.kind] ?? f.kind)).size < 2 && apart(0) <= 25 && apart(1) <= 15; };          // °C of the nozzle, and of the bed, which has only one temperature for all of them
     /* list = pieces with {mesh, zones}. how: 'few' = as few plates as possible, one filament on each; 'high' = bases, boxes of one height and inserts apart, and nothing more on a plate that would take over D.hours with it; 'one' = everything on one plate, whatever its filament: null when that can't be.
-       Keys lie in the openings of the bases, two in a cell; spots = the parts of the base on a plate; keys without such a place are laid like the other pieces. tower = the place kept free for the prime tower, {at: its middle, size, from: the point Bambu Studio places it by}: measured for every printer (P.times.swap.tower: left, front, right, back of that point, for 2 and 3 filaments) */
+       Keys lie in the openings of the bases, two in a cell; spots = the parts of the base on a plate; keys beyond that are laid like the other pieces. tower = the place kept free for the prime tower, {at: its middle, size, from: the point Bambu Studio places it by}: measured for every printer (P.times.swap.tower: left, front, right, back of that point, for 2 and 3 filaments).
+       items: [[key, x, y, 1 = turned by 90 degrees], ...] */
     function plates(list, P, how = 'few') {
-      const out = [], all = list.flatMap(q => Array.from({ length: q.n }, (_, i) => q.kind === 'base' ? { ...q, spot: q.spots?.[i] } : q)), size = q => [q.mesh.size[0], q.mesh.size[1]], based = all.some(q => q.kind === 'base'), keys = based ? all.filter(q => q.kind === 'key') : [], spool = q => P.slot[q.fil - 1], spools = new Set(all.map(spool)).size, many = spools > 1, [tl, tf, tr, tb] = P.times.swap.tower[Math.min(3, spools)] ?? [0, 0, 0, 0];
+      const all = list.flatMap(q => Array.from({ length: q.n }, (_, i) => q.kind === 'base' ? { ...q, spot: q.spots?.[i] } : q)), size = q => [q.mesh.size[0], q.mesh.size[1]], places = all.reduce((s, q) => s + (q.kind === 'base' ? 2 * q.args[0] * q.args[1] : 0), 0), pins = all.filter(q => q.kind === 'key'), keys = pins.slice(0, places), spool = q => P.slot[q.fil - 1], spools = new Set(all.map(spool)).size, many = spools > 1, [tl, tf, tr, tb] = P.times.swap.tower[Math.min(3, spools)] ?? [0, 0, 0, 0];
       if (how === 'one' && many && (!P.key || !mixes(all.map(q => q.fil), P))) return null;
       const alike = (o, q) => how === 'one' || (how === 'few' ? spool(o.items[0]) === spool(q) : o.items[0].kind === q.kind && (q.kind !== 'box' || Math.abs(o.items[0].mesh.size[2] - q.mesh.size[2]) < .1) && minutes([...o.items, q].map(i => i.zones), q.fil, P) <= D.hours * 60);
-      const lay = l => { for (const q of l.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || (how === 'high' && b.mesh.size[2] - a.mesh.size[2]) || b.mesh.size[1] - a.mesh.size[1] || b.mesh.size[0] - a.mesh.size[0])) {
+      const lay = (l, way, out = []) => { const by = ORDERS[way.order]; for (const q of [...l].sort((a, b) => (how === 'few' && !way.mixed ? spool(a) - spool(b) : 0) || (way.mixed ? 0 : KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)) || (how === 'high' && b.mesh.size[2] - a.mesh.size[2]) || by(size(a), size(b)))) {
         const room = o => { if (o.no.has(q.key)) return false; const ok = alike(o, q) && o.sheet.put(...size(q)); if (!ok) o.no.add(q.key); return ok; };          // a plate only gets fuller: what didn't fit once never will
-        const p = out.find(room); if (p) p.items.push(q); else { const o = { items: [q], no: new Set(), sheet: sheet(P), tower: how === 'one' && many }; if (o.tower) o.sheet.put(tr - tl, tb - tf); if (!o.sheet.put(...size(q))) { o.sheet = sheet(P); o.sheet.put(...size(q)); o.tight = true; } out.push(o); }
-      } };
-      lay(all.filter(q => q.kind !== 'key' || !based)); const places = out.reduce((s, o) => s + o.items.reduce((t, i) => t + (i.kind === 'base' ? 2 * i.args[0] * i.args[1] : 0), 0), 0); if (keys.length > places) lay(keys.splice(places));
+        const p = out.find(room); if (p) p.items.push(q); else { const o = { items: [q], no: new Set(), sheet: sheet(P, way), tower: how === 'one' && many }; if (o.tower) o.sheet.put(tr - tl, tb - tf, true); if (!o.sheet.put(...size(q))) { o.sheet = sheet(P, { ...way, turn: true }); o.sheet.put(...size(q)); o.tight = true; } out.push(o); }
+      } return out; };
+      /* The first way that needs as few plates as can be, else the best of them. Many pieces: fewer ways, or the page would have to wait */
+      const best = l => {
+        if (!l.length) return []; const by = new Map(); for (const q of l) { const k = how === 'one' ? 0 : spool(q); if (!by.has(k)) by.set(k, []); by.get(k).push(size(q)); } const goal = how === 'one' ? 1 : [...by.values()].reduce((s, v) => s + least(v, P), 0), many = l.length > 24, ways = l.length > 400 ? BEST.slice(1, how === 'high' ? 2 : 4) : many ? BEST.slice(0, how === 'high' ? 3 : 11) : how === 'high' ? BEST : [...TRIES, ...TRIES.map(w => ({ ...w, mixed: true }))];
+        let out = null; for (const way of ways) { const now = lay(l, way); if (how === 'one' ? now.length === 1 && !now[0].tight : !out || now.length < out.length) out = now; if (out && out.length <= goal) break; } return out ?? lay(l, TRIES[0]);
+      };
+      const rest = [...all.filter(q => q.kind !== 'key'), ...pins.slice(places)], seen = laid.get(P) ?? laid.set(P, new Map()).get(P), told = `${how} ${rest.map(q => `${q.key}:${q.fil}`).join('#')}`;
+      if (!seen.has(told)) { if (seen.size > 60) seen.clear(); seen.set(told, best(rest).map(o => ({ ids: o.items.map(i => rest.indexOf(i)), at: o.sheet.done(), tower: o.tower, tight: o.tight }))); }
+      const out = seen.get(told).map(o => ({ ...o, items: o.ids.map(i => rest[i]) }));
       if (how === 'one' && (out.length > 1 || out[0]?.tight)) return null;
       const from = o => Math.min(...o.items.map(q => q.spot ? q.spot[1] * 1000 + q.spot[0] : 1e6)), bases = o => o.items.filter(q => q.kind === 'base'), first = o => Math.min(...o.items.map(q => KINDS.indexOf(q.kind)));          // plates of the base in the order of its parts: from the front, left to right
       return out.map((o, i) => [o, i]).sort(([p, i], [q, j]) => (bases(q).length > 0) - (bases(p).length > 0) || (bases(p).length ? from(p) - from(q) : first(p) - first(q)) || i - j).map(([o]) => {
-        const at = o.sheet.done(), tower = o.tower && !o.tight ? at.shift() : null, items = o.items.map((q, i) => [q.key, ...at[i]]), on = [...o.items];
-        const cells = o.items.flatMap((q, i) => q.kind !== 'base' ? [] : Array.from({ length: q.args[0] * q.args[1] }, (_, k) => [at[i][0] + (k % q.args[0] - (q.args[0] - 1) / 2) * 42, at[i][1] + (Math.floor(k / q.args[0]) - (q.args[1] - 1) / 2) * 42]));
+        const at = [...o.at], tower = o.tower && !o.tight ? at.shift() : null, items = o.items.map((q, i) => { const [x, y, r] = at[i]; return r ? [q.key, x, y, 1] : [q.key, x, y]; }), on = [...o.items];
+        const cells = o.items.flatMap((q, i) => q.kind !== 'base' ? [] : Array.from({ length: q.args[0] * q.args[1] }, (_, k) => { const u = (k % q.args[0] - (q.args[0] - 1) / 2) * 42, v = (Math.floor(k / q.args[0]) - (q.args[1] - 1) / 2) * 42, [x, y, r] = at[i]; return r ? [x - v, y + u] : [x + u, y + v]; }));
         for (const dy of [4, -4]) for (const [x, y] of cells) { const q = keys.pop(); if (!q) break; items.push([q.key, x, y + dy]); on.push(q); }
         const zones = on.map(q => q.zones), fils = on.map(q => q.fil), used = [...new Set(fils)], kinds = KINDS.filter(k => on.some(q => q.kind === k)), change = swaps(zones, fils, P), names = [...new Set(used.map(f => P.fil[f - 1].name))];
-        return { name: `${kinds.map(k => ({ base: 'Base', box: 'Boxes', insert: 'Inserts', key: 'Keys' })[k]).join(', ')} - ${names.join(', ')}`, kinds, names, fil: o.items[0].fil, min: minutes(zones, fils, P), g: on.reduce((s, q) => s + grams(q.zones, q.fil, P), 0) + change.g, swaps: change.n, items, ...(tower && { tower: { at: tower, size: [tr - tl, tb - tf], from: [tower[0] - (tl + tr) / 2, tower[1] - (tf + tb) / 2] } }), ...(cells.length && { spots: bases(o).map(q => q.spot).filter(Boolean) }) };
+        return { name: `${kinds.map(k => ({ base: 'Base', box: 'Boxes', insert: 'Inserts', key: 'Pins' })[k]).join(', ')} - ${names.join(', ')}`, kinds, names, fil: o.items[0].fil, min: minutes(zones, fils, P), g: on.reduce((s, q) => s + grams(q.zones, q.fil, P), 0) + change.g, swaps: change.n, items, ...(tower && { tower: { at: tower.slice(0, 2), size: [tr - tl, tb - tf], from: [tower[0] - (tl + tr) / 2, tower[1] - (tf + tb) / 2] } }), ...(cells.length && { spots: bases(o).map(q => q.spot).filter(Boolean) }) };
       });
     }
     /* The plates of a design: as chosen; what can't be on one plate is put on as few as possible */
     const filled = (list, P, how) => plates(list, P, how) ?? plates(list, P);
-    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, swaps, pack, plates, filled, WAYS, mixes, order, pairs };
+    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
   };
 })(typeof module === 'object' ? module.exports : window);

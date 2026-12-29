@@ -58,25 +58,37 @@
    "d": 2.8,
    "depth": 4.8,
    "from_cell_centre": 13.0,
-   "note": "M3 cuts its own thread; standard place, one in each outer corner of the box"
+   "note": "M3 cuts its own thread; standard place, in each outer corner of the box or in all four corners of every cell"
+  },
+  "magnet_hole": {
+   "d": 6.5,
+   "depth": 2.4,
+   "roof": 0.8,
+   "note": "for magnets of 6 x 2, glued in; standard size, at the same places as the screws, so a box also holds on magnet bases of others. roof: above it in a hollow foot"
+  },
+  "lip": {
+   "height": 3.8,
+   "note": "rim of a stackable box: the pocket of the base once more, around the whole box, so every Gridfinity box stands on it as on the base. Standard is 4.4 with a sharp edge that can't be printed; here it ends where it is still 0.6 wide. It reaches 1.4 further in than the wall, at 45 degrees from below, so an insert no longer passes: stackable boxes take none"
   },
   "infill": 12,
+  "infills": [
+   10,
+   50
+  ],
   "walls": [
    0.84,
    1.0,
-   1.2
+   1.2,
+   1.6
   ],
-  "infills": [
-   8,
-   12,
-   20
+  "layers": [
+   3,
+   4,
+   5
   ],
-  "light": {
-   "wall": 0.84,
-   "ribs": "inserts",
-   "holes": "all",
-   "infill": 12
-  },
+  "layers_closed": 5,
+  "layers_hollow": 4,
+  "make_note": "what a box can be built with. walls: 0.84 = 2 lines, 1.2 = 3, 1.6 = 4 (a wall of 1.5 would be 3 lines and a gap); 1.6 grows inwards and only in a space without an insert, because an insert needs the room and the groove. infills: from, to in %; 10 is the least the makers of slicers call normal, below it a closed floor sags between the lines (12 is proven here). layers: of 0.2 at the very bottom; closed = under a closed floor (a setting for the slicer), hollow = the whole bottom of a hollow foot",
   "thin": {
    "band": 8.0,
    "low": 2.0,
@@ -89,9 +101,41 @@
  },
  "insert": {
   "play_per_side": 0.2,
+  "walls": [
+   0.84,
+   1.2,
+   1.6
+  ],
+  "layers": [
+   3,
+   4,
+   5,
+   6
+  ],
+  "arch": {
+   "post": 8,
+   "band": 10,
+   "least": 6
+  },
+  "levels": {
+   "light": {
+    "layers": 4
+   },
+   "strong": {
+    "ends": "arch",
+    "layers": 5
+   },
+   "heavy": {
+    "wall": "up",
+    "ends": "frame",
+    "layers": 5
+   }
+  },
+  "gives": 2.5,
+  "levels_note": "how sturdy an insert is built, because large ones flexed; left out: usual walls, open ends. tee = every wall ends in a plate along the wall of the box, arch = these plates widen upwards at 45 degrees and meet in a band below the rim, frame = closed all around; wall up = one line thicker than usual. gives = mm a wall may be pushed aside at its top by 5 N, by calculation: the ones in one cell that proved themselves reach 2.3. Printed so far: 3 layers, usual walls, open ends",
   "bottom": 0.6,
   "bottom_open": 1.4,
-  "bottom_note": "3 layers of 0.2; 1.4 only where no wall crosses the push-out hole",
+  "bottom_note": "0.6, or as many layers of 0.2 as chosen; 1.4 only where no wall crosses the push-out hole",
   "wall": 1.2,
   "wall_grid": 0.84,
   "wall_grid_up_to_slot": 10.0,
@@ -196,6 +240,12 @@
    "head_d": 6.6,
    "recess": 0.2,
    "note": "M3 x 6 countersunk (ISO 10642), from below; 3.8 of it in the box, whose hole is 4.8 deep"
+  },
+  "magnet": {
+   "d": 6.5,
+   "depth": 2.2,
+   "floor": 3.0,
+   "note": "for magnets of 6 x 2, glued in from above: 0.2 below the surface, so the box never stands on them; 0.8 of plastic left underneath"
   }
  }
 }
