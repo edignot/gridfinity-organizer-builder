@@ -1,6 +1,6 @@
 /* What a design is made of: used by the page and by the checks (node).
    design = {base: [columns, rows], printer: one of D.printers or an own one {name, w, d: its bed}, nozzle: 0.4 | 0.6, fil: [boxes and base, inserts], each {k: one of D.fils, c: colour} or an own one {k: "own", kind: one of D.kinds, name, nozzle, bed: temperatures, c},
-             plate: "screws" | "plain" | "none", weight: "standard" | "light" | "own" = how much filament the boxes take, make: {wall, ribs, infill} = what "own" means, want: {key of a piece: how many to print, when not as many as in the design; the page asks this anew for every print and never keeps it},
+             plate: "screws" | "plain" | "none", weight: "standard" | "light" | "own" = how much filament the boxes take, make: {wall, ribs, holes, infill} = what "own" means; ribs and holes: "none" | "inserts" = in every space with an insert | "all", want: {key of a piece: how many to print, when not as many as in the design; the page asks this anew for every print and never keeps it},
              split: [[column, row, wide, deep], ...] = the parts of the base as the user cut them; left out: the builder cuts,
              boxes: [{cells: [[column, row], ...], units, open: ["i,j,x" = no wall between i,j and i+1,j; "i,j,y" = between i,j and i,j+1], fill: {"i,j": spec}}]}; spec: see insert() in shapes.js
    organizerDesign(S, D): S = shapes.js, D = what build.mjs -> data() gives. P = who(design): the printer with its nozzle and both filaments, and how fast it is.
@@ -118,8 +118,8 @@
     }
     /* What the user set in "half and half": each half [fields along the wall between them, fields across it], and the share of the first one */
     const halfOf = s => { const two = v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= 1 && n <= 12) ? [...v] : null, a = two(s.a), b = two(s.b), share = Number.isInteger(s.share) && s.share >= 15 && s.share <= 85 ? s.share : 0; return { ...(a && { a }), ...(b && { b }), ...(share && { share }) }; };
-    /* How the boxes are built: {wall in mm, ribs: hollow feet under inserts, infill in %}. All boxes of a design alike; every one of them fits every insert, base and box printed before */
-    const BX = D.geom.box, STANDARD = { wall: BX.wall, ribs: false, infill: BX.infill }, built = d => d.weight === 'light' ? BX.light : d.weight === 'own' ? d.make ?? BX.light : STANDARD;
+    /* How the boxes are built: {wall in mm, ribs: where feet are hollow, with ribs, holes: where the floor has the holes to push an insert out, infill in %}. All boxes of a design alike; every one of them fits every insert, base and box printed before */
+    const BX = D.geom.box, WHERE = ['none', 'inserts', 'all'], STANDARD = { wall: BX.wall, ribs: 'none', holes: 'all', infill: BX.infill }, built = d => d.weight === 'light' ? BX.light : d.weight === 'own' ? d.make ?? BX.light : STANDARD;
     /* A design from outside (address, storage): only what makes sense stays */
     function clean(d) {
       const seen = new Set(), n = v => Math.min(MOST, Math.max(1, Math.round(+v) || 1)), int = v => Number.isInteger(v) ? v : 0;
@@ -133,7 +133,7 @@
       }
       const split = []; for (const p of Array.isArray(d?.split) ? d.split : []) if (Array.isArray(p) && p.length === 4 && p.every(Number.isInteger) && p[0] >= 0 && p[1] >= 0 && p[2] > 0 && p[3] > 0 && p[0] + p[2] <= out.base[0] && p[1] + p[3] <= out.base[1] && !split.some(q => over(p, q))) split.push([...p]);
       if (split.length) out.split = split; if (['high', 'one'].includes(d?.lay)) out.lay = d.lay;
-      const m = d?.make, in_ = (l, v, or) => l.includes(v) ? v : or; if (m && typeof m === 'object') out.make = { wall: in_(BX.walls, m.wall, BX.wall), ribs: !!m.ribs, infill: in_(BX.infills, m.infill, BX.infill) }; else if (out.weight === 'own') out.make = { ...BX.light }; return out;          // lay: how the plates are filled, left out: 'few'
+      const m = d?.make, in_ = (l, v, or) => l.includes(v) ? v : or; if (m && typeof m === 'object') out.make = { wall: in_(BX.walls, m.wall, BX.wall), ribs: in_(WHERE, m.ribs, m.ribs === false ? 'none' : 'inserts'), holes: in_(WHERE, m.holes, 'all'), infill: in_(BX.infills, m.infill, BX.infill) }; else if (out.weight === 'own') out.make = { ...BX.light }; return out;          // lay: how the plates are filled, left out: 'few'
     }
 
     // ---------- what fits on the printer
@@ -262,20 +262,23 @@
       const what = t.kind === 'saddle' ? `Pliers saddle${s.grooves ? ` for ${L.pliers}` : ''}, up to ${s.pliers} mm` : t.kind === 'own' ? (s.cols * s.rows === 1 ? 'Open tray' : Math.min(s.cols, s.rows) === 1 ? `${s.cols * s.rows} lanes` : `${s.cols} x ${s.rows} fields`) : t.kind === 'lanes' ? `${L.lanes} lanes` : t.kind === 'grid' && S.isRect(cells) ? `${lines(1)} x ${lines(0)} grid` : t.kind === 'grid' && !s.whole ? `${t.one} in every cell` : t.kind === 'half' && (s.a || s.b || s.share) ? `Half and half, ${L.halves.map(h => (L.across ? h.n : [...h.n].reverse()).join(' x ')).join(' and ')}` : t.one;
       return `${what}${n}, ${units} high${up && t.kind !== 'saddle' ? `, raised ${up}` : ''}${s.turn ? ', turned' : ''}`;
     }
-    const same_ = (a, b) => a.wall === b.wall && a.ribs === b.ribs && a.infill === b.infill;
     /* Everything of a design that can be printed: [{key, kind, name, fil, n, args (for shapes.js), spots: where it stands, [column, row] of its first cell}] */
     function pieces(d) {
       const out = new Map(), add = ({ spot, ...q }) => { const o = out.get(q.key); if (o) { o.n++; o.spots.push(spot); } else out.set(q.key, { ...q, n: 1, spots: [spot] }); };
       if (d.plate !== 'none') {
         const p = parts(d), side = { l: 'left', r: 'right', f: 'front', b: 'back' };
-        p.list.forEach(([x, y, a, b], i) => { const j = p.joins[i]; add({ key: `base|${a}x${b}|${d.plate}${j && `|${j}`}`, kind: 'base', name: `Base ${a} x ${b}${d.plate === 'screws' ? ', for screws' : ''}${j && `, keys ${[...j].map(k => side[k]).join(', ')}`}`, fil: 3, args: [a, b, d.plate === 'screws', j], spot: [x, y] }); });
+        p.list.forEach(([x, y, a, b], i) => { const all = d.plate === 'screws', j = all ? `${b > 1 ? 'lr' : ''}${a > 1 ? 'fb' : ''}` : p.joins[i], tell = all ? '' : j;          // a base for screws has pockets for keys on every side, so another one can be joined at any time
+          add({ key: `base|${a}x${b}|${d.plate}${tell && `|${tell}`}`, kind: 'base', name: `Base ${a} x ${b}${d.plate === 'screws' ? ', for screws' : ''}${tell && `, keys ${[...tell].map(k => side[k]).join(', ')}`}`, fil: 3, args: [a, b, d.plate === 'screws', j], spot: [x, y] }); });
         for (const spot of p.keys) add({ key: 'key', kind: 'key', name: 'Key between two parts of the base', fil: 3, args: [], spot });
+        if (d.plate === 'screws' && !p.keys.length && Math.max(...d.base) > 1) out.set('key', { key: 'key', kind: 'key', name: 'Key to join another base', fil: 3, args: [], n: 0, spare: Math.max(...d.base) - 1, spots: [] });          // on offer, not chosen: one side of keys
       }
       for (const b of d.boxes) {
         const cells = near(b.cells), [a] = S.range(b.cells, 0), [c] = S.range(b.cells, 1), all = rooms(b).map(r => ({ full: !!r.spec, cells: r.cells.map(q => [q[0] - a, q[1] - c]).sort((p, q) => p[1] - q[1] || p[0] - q[0]) })).sort((p, q) => p.cells[0][1] - q.cells[0][1] || p.cells[0][0] - q.cells[0][0]), rs = all.map(r => r.cells);
         const how = rs.length === cells.length || cells.length === 1 ? '' : rs.length === 1 ? ', no walls inside' : `, ${rs.length} spaces`;
-        const m = built(d), light = same_(m, STANDARD) ? null : { wall: m.wall, ribs: all.map(r => m.ribs && r.full), infill: m.infill }, flat = light && m.ribs && all.some(r => !r.full) ? all.some(r => r.full) ? ', closed floor in empty spaces' : ', closed floor' : '';          // ribs only where an insert covers them
-        add({ key: `box|${rs.map(r => r.map(id).join(' ')).join('/')}|${b.units}${light ? `|${JSON.stringify(light)}` : ''}`, kind: 'box', name: `Box ${shape(cells)}, ${b.units} high${how}${!light ? '' : d.weight === 'light' ? ', light' : `, walls ${m.wall.toFixed(1)}`}${flat}`, fil: 1, args: [cells, b.units, rs, light], spot: [a, c], big: tooBig(d, b.cells) });
+        const m = built(d), at = k => all.map(r => m[k] === 'all' || m[k] === 'inserts' && r.full), ribs = at('ribs'), holes = at('holes'), yes = l => l.some(Boolean), every = l => l.every(Boolean);
+        const light = m.wall === BX.wall && m.infill === BX.infill && !yes(ribs) && every(holes) ? null : { wall: m.wall, ribs, infill: m.infill, ...(!every(holes) && { holes }) }, L_ = d.weight === 'light';          // null: the standard box
+        const flat = [L_ ? 'light' : m.wall !== BX.wall && `walls ${m.wall.toFixed(1)}`, m.ribs !== 'none' && (every(ribs) ? !L_ && 'ribs' : yes(ribs) ? `${L_ ? '' : 'ribs, '}closed floor in empty spaces` : light && 'closed floor'), !every(holes) && (yes(holes) ? 'holes only under inserts' : 'no holes'), m.infill !== BX.infill && `${m.infill} % infill`].filter(Boolean).map(t => `, ${t}`).join('');
+        add({ key: `box|${rs.map(r => r.map(id).join(' ')).join('/')}|${b.units}${light ? `|${JSON.stringify(light)}` : ''}`, kind: 'box', name: `Box ${shape(cells)}, ${b.units} high${how}${flat}`, fil: 1, args: [cells, b.units, rs, light], spot: [a, c], big: tooBig(d, b.cells) });
       }
       for (const b of d.boxes) for (const r of rooms(b)) if (r.spec) {
         const cells = near(r.cells), s = plain(cells, b.units, r.spec); add({ key: `insert|${cells.map(id).join(' ')}|${b.units}|${JSON.stringify(s)}`, kind: 'insert', name: insertName(cells, b.units, s), fil: 2, args: [cells, b.units, s], big: tooBig(d, r.cells), spot: [S.range(r.cells, 0)[0], S.range(r.cells, 1)[0]] });
@@ -291,8 +294,9 @@
       if (q.kind === 'box') {
         const [cells, units, rs, how] = q.args, sum = (list, f) => list.reduce((s, c) => s + f(c), 0), out = sum(cells, c => AROUND.filter(d => !has(cells, [c[0] + d[0], c[1] + d[1]])).length) * 42, mid = pairs(cells).filter(([a, b]) => !rs.some(r => has(r, a) && has(r, b))).length * 42;
         if (!how) return [{ z0: 0, z1: 5.6, foot: cells.length }, { z0: 5.6, z1: top, out, mid }];
-        const ribs = rs.reduce((s, r, i) => s + (how.ribs[i] ? r.length : 0), 0), more = (how.infill - BX.infill) / 100, t = S.thinned(units, how.wall), zone = (z0, z1, l) => ({ z0, z1, ...l }), thick = { out, mid, fill: mid * 1.2 * more };          // fill: mm2 of plastic more (or less) than with the usual infill, in solid feet and in the thick walls between two spaces
-        const foot = zone(0, 5.6, { foot: cells.length - ribs, ribs, fill: (cells.length - ribs) * 700 * more }); return t ? [foot, zone(5.6, t.from, thick), zone(t.from, t.to, { [how.wall < .9 ? 'w84' : 'w100']: out + mid }), zone(t.to, top, thick)] : [foot, zone(5.6, top, thick)];
+        const count = (rib, hole) => rs.reduce((s, r, i) => s + (how.ribs[i] === rib && (how.holes?.[i] !== false) === hole ? r.length : 0), 0), solid = count(false, true), plug = count(false, false), more = (how.infill - BX.infill) / 100, t = S.thinned(units, how.wall), zone = (z0, z1, l) => ({ z0, z1, ...l }), thick = { out, mid, fill: mid * 1.2 * more };          // fill: mm2 of plastic more (or less) than with the usual infill, in solid feet and in the thick walls between two spaces
+        const foot = zone(0, 5.6, { foot: solid, plug, ribs: count(true, true), cross: count(true, false), fill: (solid * 700 + plug * 1000) * more });          // feet: closed or with ribs, each with or without its hole
+         return t ? [foot, zone(5.6, t.from, thick), zone(t.from, t.to, { [how.wall < .9 ? 'w84' : 'w100']: out + mid }), zone(t.to, top, thick)] : [foot, zone(5.6, top, thick)];
       }
       const [cells, units, s] = q.args, L = S.layout(cells, s), up = S.raised(units, s) * 7, area = cells.length * 1764 - corner(cells), low = S.floorOf(cells, s), list = [{ z0: 0, z1: low, floor: area }]; if (up) list.push({ z0: low, z1: low + up, block: area });
       const rest = m.volume - area * (low + up); if (rest > 1) list.push({ z0: low + up, z1: top, ...(L.ridges ? { ridge: rest / (top - low - up) } : { walls: rest / (top - low - up), [L.size[0] < 10 ? 'thin' : 'thick']: crossings(cells, L) }) });

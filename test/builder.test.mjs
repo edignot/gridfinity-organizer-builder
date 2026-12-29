@@ -21,8 +21,8 @@ const sound = (name, m) => { assert.equal(m.solids, 1, `${name}: one piece`); as
 test('boxes, inserts, bases and the key are closed and in one piece', () => {
   for (const [name, cells] of [['1 x 1', R(0, 0, 1, 1)], ['2 x 2', R(0, 0, 2, 2)], ['L', [[0, 0], [1, 0], [0, 1]]], ['3 x 2', R(0, 0, 3, 2)]]) {
     sound(`box ${name}`, S.mesh(S.box(cells, 10, [cells]))); sound(`box ${name}, all walls`, S.mesh(S.box(cells, 15, cells.map(c => [c]))));
-    for (const rooms of [[cells], cells.map(c => [c])]) for (const wall of D.geom.box.walls) for (const on of [true, false]) {          // light boxes: the same outside, less inside
-      const full = () => S.box(cells, 10, rooms), thin = () => S.box(cells, 10, rooms, { wall, ribs: rooms.map(() => on), infill: 12 }), more = thin().subtract(full()).volume(), a = S.mesh(full()), b = S.mesh(thin()), what = `box ${name}, walls ${wall}, ${on ? 'ribs' : 'closed floor'}, ${rooms.length} spaces`;
+    for (const rooms of [[cells], cells.map(c => [c])]) for (const wall of D.geom.box.walls) for (const on of [true, false]) for (const hole of [true, false]) {          // light boxes, with and without holes in the floor: the same outside, less inside
+      const how = (wall, on) => ({ wall, ribs: rooms.map(() => on), holes: rooms.map(() => hole), infill: 12 }), full = () => S.box(cells, 10, rooms, how(1.2, false)), thin = () => S.box(cells, 10, rooms, how(wall, on)), more = thin().subtract(full()).volume(), a = S.mesh(full()), b = S.mesh(thin()), what = `box ${name}, walls ${wall}, ${on ? 'ribs' : 'closed floor'}, ${hole ? 'holes' : 'no holes'}, ${rooms.length} spaces`;
       sound(what, b); assert.deepEqual(b.size, a.size, what); assert.ok(more < .01, `${what}: adds nothing`); assert.ok(wall === 1.2 && !on ? b.volume === a.volume : b.volume < a.volume, `${what}: takes less`);
     }
     for (const { key, kind } of D.types) if (cells.length > 1 && (kind === 'grid' || kind === 'lanes')) sound(`${key} counted for ${name}`, S.mesh(S.insert(cells, 10, { type: key, whole: true })));
@@ -41,6 +41,12 @@ test('light boxes: ribs only under inserts, and the inserts stay the same', () =
   const d = way => L.clean({ base: [2, 2], plate: 'none', ...way, boxes: [{ cells: R(0, 0, 2, 1), units: 10, fill: { '0,0': { type: '9-slots' } } }] }), of = (way, kind) => L.pieces(d(way)).filter(q => q.kind === kind);
   assert.equal(of({}, 'box')[0].args[3], null); assert.deepEqual(of({ weight: 'light' }, 'box')[0].args[3], { wall: .84, ribs: [true, false], infill: 12 });
   assert.deepEqual(of({ weight: 'light' }, 'insert'), of({}, 'insert')); assert.ok(L.boxes(d({}), { weight: 'light' }).g < .85 * L.boxes(d({})).g);
+});
+
+test('ribs and holes nowhere, under inserts or everywhere; pockets for keys on every side of a base for screws', () => {
+  const d = (ribs, holes) => L.clean({ base: [2, 1], plate: 'screws', weight: 'own', make: { wall: 1.2, ribs, holes, infill: 12 }, boxes: [{ cells: R(0, 0, 2, 1), units: 5, fill: { '0,0': { type: '9-slots' } } }] }), how = (...w) => L.pieces(d(...w)).find(q => q.kind === 'box').args[3];
+  assert.equal(how('none', 'all'), null); assert.deepEqual(how('all', 'none'), { wall: 1.2, ribs: [true, true], infill: 12, holes: [false, false] }); assert.deepEqual(how('inserts', 'inserts'), { wall: 1.2, ribs: [true, false], infill: 12, holes: [true, false] });
+  const list = L.pieces(d('none', 'all')); assert.deepEqual(list.find(q => q.kind === 'base').args, [2, 1, true, 'fb']); assert.equal(list.find(q => q.kind === 'key').n, 0); assert.ok(!L.pieces({ ...d('none', 'all'), plate: 'plain' }).some(q => q.kind === 'key'));
 });
 
 test('a base pulled at the left or the front keeps every box in its place', () => {

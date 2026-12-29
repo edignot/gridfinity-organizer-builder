@@ -70,7 +70,11 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 |---|---|
 | Standard | Walls of 1.2 mm, 2.9 mm between two spaces, a closed foot with infill |
 | Light | Walls of 0.84 mm, thicker only around the click and at the floor. Ribs under every insert; a space without an insert keeps a closed floor. About 30 % less filament: a box of 2 × 2 cells, 70 mm high, without walls inside, takes 35 g instead of 50 g. |
-| Own | Walls 0.8, 1.0 or 1.2 mm, foot with ribs or closed, infill 8, 12 or 20 % |
+| Own | Walls 0.8, 1.0 or 1.2 mm, infill 8, 12 or 20 %, and the floor as you like it, see below |
+
+<img src="docs/images/floors.webp" width="100%" alt="Four boxes from above: closed floor with and without holes, ribs with and without holes.">
+
+Under **Own**, ribs and holes can each be nowhere, only under inserts, or everywhere, in any combination. The holes are there to push an insert out from below. For a box that stays without inserts, choose **Holes: Under inserts** and it gets a flat floor, while the boxes with inserts keep their holes.
 
 The builder shows what your choice saves. Walls and foot make the difference, infill hardly does. Thinner walls give way more, so an insert holds a little less firmly in a light box, most of all in large boxes without walls inside.
 
@@ -78,9 +82,11 @@ The builder shows what your choice saves. Walls and foot make the difference, in
 
 | Base | What it is |
 |---|---|
-| For screws | Boxes stand in it and can be screwed on from below with M3 × 6 countersunk screws |
+| For screws | Boxes stand in it and can be screwed on from below with M3 × 6 countersunk screws. Pockets for keys on every side: another base can be joined at any time. |
 | Plain | A light frame; the boxes only stand in it |
 | None | For a Gridfinity base you already have |
+
+The keys to join another base are in the print window, not chosen at first: tick **Key to join another base**.
 
 ### Inserts
 
@@ -97,7 +103,7 @@ The builder shows what your choice saves. Walls and foot make the difference, in
 
 A grid keeps its number of slots when the space is larger: a 5 × 5 grid in 2 × 2 cells has 25 wide slots. Choose **per cell** for 5 × 5 narrow slots in every cell. Every size is shown in cells and in millimetres.
 
-Inserts click into the box and can be exchanged later. To take one out, push it up from below with a finger.
+Inserts click into the box and can be exchanged later. To take one out, push it up from below with a finger, through the hole in the floor.
 
 ### Plates
 

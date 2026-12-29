@@ -1,6 +1,6 @@
 /* The geometry of the organizer: every box, insert and base, calculated from the numbers in the geometry file (data -> geom). Used by the page and by the checks (node).
    organizerShapes(M, C): M = the Manifold library, C = the numbers. A cell is [column, row], its centre at column * 42, row * 42 (row 0 = front). z 0 = underside of a box foot.
-   box(cells, units, rooms, how)  cells of one box, rooms = its spaces: lists of cells without a wall between them; how = {wall, ribs} for a light box
+   box(cells, units, rooms, how)  cells of one box, rooms = its spaces: lists of cells without a wall between them; how = {wall, ribs, holes} for a light box, or one with a flat floor
    insert(cells, units, spec)    for one space; spec = {type, up, turn, cols, rows, pliers, grooves, whole: the count of a grid or of lanes is for the whole space, not for every cell,
                                  a, b: the two halves of "half and half", each [fields along the wall between them, fields across it], share: how much of the space the first one gets, in %}; stands on z 0 as printed, in the box it sits at z = floor
    base(nx, ny, screws)          the plate under the boxes; its floor reaches below z 0 when it takes screws */
@@ -75,17 +75,17 @@
     const rod = (x, y, d, z0, z1, d1 = d, n = 64) => Manifold.cylinder(z1 - z0, d / 2, d1 / 2, n).translate([x, y, z0]);
     const cup = z => z * G.unit;
 
-    /* how = {wall, ribs: [per room: hollow foot with ribs, or closed floor]}: a light box, the same one with material taken away inside. Without it: the standard box */
+    /* how = {wall, ribs: [per room: hollow foot with ribs, or closed floor], holes: [per room: with push-out holes or not; left out: all]}: a light box, the same one with material taken away inside. Without it: the standard box */
     function box(cells, units, rooms, how = null, screws = true) {
       const h = cup(units), e = G.gap / 2, zc = h - K.below_rim, gd = K.groove_depth, lo = K.groove_flat_below, up = K.groove_flat_above, bi = B.rim_bevel_in, s = B.screw_hole, bores = [];
       const feet = cells.map(c => stack([c], G.foot.map(([d, z]) => [e + d, z])));
       const body = Manifold.union([stack(cells, [[e, G.foot[3][1]], [e, h - B.rim_bevel_out], [e + B.rim_bevel_out, h]]), ...feet]);
 const thin = how && thinned(units, how.wall), away = rooms.map(q => stack(q, [[IN, B.floor], ...(thin ? slimmer(cells, q, thin) : []), [IN, zc - lo - gd], [IN - gd, zc - lo], [IN - gd, zc + up], [IN, zc + up + gd], [IN, h - bi], [IN - bi, h], [IN - bi, h + 1]]));
-      for (const [i, j] of cells) away.push(rod(i * g, j * g, B.push_hole_d, -1, B.floor + 1));
+      const open = k => how?.holes?.[k] !== false; rooms.forEach((q, k) => { if (open(k)) for (const [i, j] of q) away.push(rod(i * g, j * g, B.push_hole_d, -1, B.floor + 1)); });
       if (screws) for (const q of corners(cells).flat()) if (q.convex) {                     // one hole per outer corner, from below, closed at the top
         const m = g / 2 - s.from_cell_centre, x = q.x - m * (q.a[1] + q.b[1]), y = q.y + m * (q.a[0] + q.b[0]); bores.push([x, y]); away.push(rod(x, y, s.d, -1, s.depth));
       }
-      rooms.forEach((q, k) => { if (how?.ribs?.[k]) for (const c of q) away.push(hollow(c, bores.filter(p => Math.abs(p[0] - c[0] * g) < g / 2 && Math.abs(p[1] - c[1] * g) < g / 2))); });
+      rooms.forEach((q, k) => { if (how?.ribs?.[k]) for (const c of q) away.push(hollow(c, open(k), bores.filter(p => Math.abs(p[0] - c[0] * g) < g / 2 && Math.abs(p[1] - c[1] * g) < g / 2))); });
       return Manifold.difference(body, Manifold.union(away));
     }
     /* Where the walls of a light box are thin, from the height `from` to `to`: an outer wall gives way by `out`, a wall between two spaces on each side by `deep`. Null when nothing gets thinner, or the box is too low */
@@ -97,10 +97,10 @@ const thin = how && thinned(units, how.wall), away = rooms.map(q => stack(q, [[I
       const on = has(cells), inner = (q, p) => { const n = Math.round(Math.hypot(p.x - q.x, p.y - q.y) / g), [a, b] = q.b; for (let i = 0; i < n; i++) if (!on(Math.round((q.x + a * (i + .5) * g + b * g / 2) / g), Math.round((q.y + b * (i + .5) * g - a * g / 2) / g))) return false; return true; };
       const by = t => (q, p) => Math.min(t, inner(q, p) ? deep : out); return [[0, from], [out, from + out], [deep, from + deep], [deep, to - deep], [out, to - out], [0, to]].map(([t, z]) => [IN, z, by(t)]);
     }
-    /* What is taken out of the foot of one cell: all but its bottom, its shell, a ring around the push-out hole, four ribs from there into the corners and the walls of the screw holes (bores), which stand on these ribs. An insert stands on them, as high as on a closed floor, and can't rock */
-    function hollow([i, j], bores) {
-      const q = B.thin, F = G.foot, e = G.gap / 2, x = i * g, y = j * g, r = q.rib, side = e + F[1][0] + q.shell, slope = e + F[3][0] + F[3][1] + q.shell * Math.SQRT2, z1 = B.floor + 1, near = B.push_hole_d / 2 + r / 2, far = g / 2;
-      const keep_ = [rod(x, y, B.push_hole_d + 2 * r, 0, z1)], turned = (a, poly) => poly.map(([u, v]) => [x + u * a[0] - v * a[1], y + u * a[1] + v * a[0]]);
+    /* What is taken out of the foot of one cell: all but its bottom, its shell, a ring around the push-out hole, four ribs from there into the corners and the walls of the screw holes (bores), which stand on these ribs. Without the hole the ribs cross in the middle. An insert stands on them, as high as on a closed floor, and can't rock */
+    function hollow([i, j], hole, bores) {
+      const q = B.thin, F = G.foot, e = G.gap / 2, x = i * g, y = j * g, r = q.rib, side = e + F[1][0] + q.shell, slope = e + F[3][0] + F[3][1] + q.shell * Math.SQRT2, z1 = B.floor + 1, near = hole ? B.push_hole_d / 2 + r / 2 : -r / 2, far = g / 2;
+      const keep_ = hole ? [rod(x, y, B.push_hole_d + 2 * r, 0, z1)] : [], turned = (a, poly) => poly.map(([u, v]) => [x + u * a[0] - v * a[1], y + u * a[1] + v * a[0]]);
       for (const a of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) keep_.push(rise(flat([turned(a.map(v => v * Math.SQRT1_2), bar(near, far * 1.3, -r / 2, r / 2))]), 0, z1));
       for (const [u, v] of bores) keep_.push(rod(u, v, B.screw_hole.d + 2 * q.boss, 0, z1));
       return stack([[i, j]], [[side, q.bottom], [side, slope - side], [IN + .1, slope - IN - .1], [IN + .1, B.floor + .5]]).subtract(Manifold.union(keep_));

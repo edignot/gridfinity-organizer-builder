@@ -73,7 +73,8 @@
   ],
   "light": {
    "wall": 0.84,
-   "ribs": true,
+   "ribs": "inserts",
+   "holes": "all",
    "infill": 12
   },
   "thin": {
