@@ -1,0 +1,48 @@
+/* npm test: are the shapes closed, does every piece get a place, is the print file complete, is index.html up to date? About ten seconds */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import Module from '../vendor/manifold.mjs';
+import { data, page } from '../build.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), at = f => path.join(ROOT, f), load = f => { const m = { exports: {} }; new Function('module', 'require', fs.readFileSync(at(f), 'utf8'))(m, createRequire(import.meta.url)); return m.exports; };
+const D = data(), M = await Module({ wasmBinary: fs.readFileSync(at('vendor/manifold.wasm')) }); M.setup();
+const S = load('src/shapes.js').organizerShapes(M, D.geom), L = load('src/design.js').organizerDesign(S, D), O = load('src/project.js').organizer;
+const R = (x, y, w, h) => Array.from({ length: w * h }, (_, i) => [x + i % w, y + Math.floor(i / w)]);
+
+/* A mesh is closed when every edge belongs to two triangles, once in each direction */
+function closed({ f }) { const n = new Map(); for (let i = 0; i < f.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const k = `${f[i + a]},${f[i + b]}`; n.set(k, (n.get(k) || 0) + 1); } return [...n].every(([k, v]) => v === n.get(k.split(',').reverse().join())); }
+const sound = (name, m) => { assert.equal(m.solids, 1, `${name}: one piece`); assert.ok(m.volume > 0 && closed(m), `${name}: closed`); };
+
+test('boxes, inserts, bases and the key are closed and in one piece', () => {
+  for (const [name, cells] of [['1 x 1', R(0, 0, 1, 1)], ['2 x 2', R(0, 0, 2, 2)], ['L', [[0, 0], [1, 0], [0, 1]]], ['3 x 2', R(0, 0, 3, 2)]]) {
+    sound(`box ${name}`, S.mesh(S.box(cells, 10, [cells]))); sound(`box ${name}, all walls`, S.mesh(S.box(cells, 15, cells.map(c => [c]))));
+    for (const { key } of D.types) if (S.fits(cells, key)) sound(`${key} in ${name}`, S.mesh(S.insert(cells, 10, { type: key, up: 0, click: 'firm', cols: 2, rows: 1, pliers: 100, grooves: 3 })));
+  }
+  for (const joins of ['', 'l', 'rb', 'lrfb']) for (const screws of [true, false]) sound(`base, joints ${joins || 'none'}`, S.mesh(S.base(3, 2, screws, joins))); sound('key', S.mesh(S.key()));
+});
+
+test('a base of any size is cut into parts the printer takes, without a gap', () => {
+  for (const printer of Object.keys(D.printers)) for (const base of [[1, 1], [4, 4], [8, 5], [13, 7], [50, 50]]) {
+    const d = L.clean({ base, printer, plate: 'plain', boxes: [] }), { list } = L.parts(d), all = list.flatMap(p => R(...p)).map(String);
+    assert.equal(all.length, base[0] * base[1]); assert.equal(new Set(all).size, all.length); assert.ok(list.every(p => !L.tooBig(d, R(0, 0, p[2], p[3]))), `${printer} ${base}`);
+  }
+});
+
+test('every piece lies on a plate, and the print file is complete', async () => {
+  const d = L.clean({ base: [8, 5], plate: 'screws', boxes: [{ cells: R(0, 0, 2, 2), units: 15, fill: { '0,0': { type: '25-slots' }, '1,1': { type: '9-slots' } } }, { cells: [[3, 0], [4, 0], [3, 1]], units: 5, open: ['3,0,x', '3,0,y'], fill: { '3,0': { type: '3-lanes' } } }] });
+  const list = L.chosen(d, L.pieces(d)).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; }), P = L.who(d), plates = L.plates(list, P), n = new Map();
+  for (const p of plates) { assert.ok(p.min > 0 && p.g > 0); for (const [k, x, y] of p.items) { n.set(k, (n.get(k) || 0) + 1); assert.ok(Math.abs(x) < P.bed[0] / 2 && Math.abs(y) < P.bed[1] / 2); } }
+  for (const q of list) assert.equal(n.get(q.key), q.n, q.name);
+  const zip = Buffer.from(await O.project(D, d, P, plates, list)), text = zip.toString('latin1'); assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  for (const f of ['[Content_Types].xml', '3D/3dmodel.model', 'Metadata/project_settings.config', 'Metadata/model_settings.config']) assert.ok(text.includes(f), f);
+});
+
+test('index.html is made from these sources (npm run build)', () => {
+  const open = html => html.replace(/"b64":"([^"]+)"/, (_, b) => zlib.inflateRawSync(Buffer.from(b, 'base64')).toString());     // unpacked, because another version of Node may pack the same settings differently
+  assert.ok(open(fs.readFileSync(at('index.html'), 'utf8')) === open(page()), 'index.html is out of date: run npm run build');
+});

@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organizer builder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23181818'/%3E%3Cg fill='none' stroke='%23f0f0f0' stroke-width='4'%3E%3Crect x='12' y='12' width='18' height='18' rx='4'/%3E%3Crect x='34' y='34' width='18' height='18' rx='4'/%3E%3Crect x='12' y='34' width='18' height='18' rx='4'/%3E%3C/g%3E%3Crect x='32' y='10' width='22' height='22' rx='5' fill='%23b3141f'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1f1f1f">
+<meta name="application-name" content="Organizer builder">
+<meta name="description" content="Lay out boxes on a base, fill them, get the print file.">
+<!-- Template. The page is made by build.mjs: numbers, print settings and libraries are put in. -->
+<style>
+html{color-scheme:dark}
+:root{--sunk:#181818;--bg:#1f1f1f;--surface:#262626;--surface2:#2e2e2e;--line:#363636;--line2:#4a4a4a;--dim:#969696;--muted:#ababab;--body:#c9c9c9;--text:#f0f0f0;--heading:#fff;--accent:#b3141f;
+  --font:"Helvetica Neue",Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--body);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+svg [tabindex]:focus-visible{outline-offset:0}
+.app{display:grid;grid-template-columns:424px minmax(0,1fr) 384px;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;min-height:700px}
+header{grid-column:1/-1;padding:16px 24px 14px;display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line)}
+h1{font-size:24px;letter-spacing:-.02em;margin:0;color:var(--heading)}
+header p{margin:0;color:var(--muted);flex:1}
+.view{position:relative;background:radial-gradient(115% 95% at 50% 44%,#343436 0%,#262627 46%,#181818 100%);min-height:0;overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.view .hint{position:absolute;left:18px;bottom:13px;color:var(--muted);font-size:13px;pointer-events:none}
+.view .see{position:absolute;right:14px;bottom:13px}
+.view.real .hint{color:#e4e4e4;background:rgba(24,24,24,.72);border-radius:8px;padding:4px 9px;left:12px;bottom:12px}
+.where{position:absolute;left:14px;top:13px;right:150px;display:flex;flex-direction:column;align-items:flex-start;gap:9px;pointer-events:none}
+.where>*{pointer-events:auto}
+.where .seg{background:rgba(31,31,31,.86);flex-wrap:wrap}
+.where .seg button{padding:5px 11px;font-size:14px}
+.finish{display:flex;flex-wrap:wrap;gap:5px}
+.finish:empty{display:none}
+.finish b{align-self:center;font-size:13px;font-weight:600;color:var(--text);background:rgba(31,31,31,.86);border-radius:999px;padding:4px 9px}
+.finish button{display:flex;align-items:center;gap:7px;background:rgba(31,31,31,.86);border:1px solid var(--line);border-radius:999px;padding:3px 9px 3px 4px;font-size:13px;color:var(--muted)}
+.finish button i{width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.finish button:hover{color:var(--text)}
+.finish button[aria-pressed=true]{color:var(--text);border-color:var(--text)}
+/* the view cube, as in CAD: a face, an edge or a corner turns the picture there; pulling it turns it freely */
+.cube{position:absolute;right:18px;top:16px;width:112px;height:112px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.cube .solid{position:absolute;left:26px;top:26px;width:60px;height:60px;transform-style:preserve-3d}
+.cube .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:rgba(56,56,58,.94);border:1px solid #8a8a8a;border-radius:3px;display:grid;grid-template:13px 1fr 13px/13px 1fr 13px}
+.cube .face b{position:absolute;inset:0;display:grid;place-items:center;font-size:12.5px;font-weight:600;color:#f0f0f0;pointer-events:none}
+.cube .face button{background:none;border:0;padding:0;border-radius:2px}
+.cube .face button.on{background:rgba(255,255,255,.34)}
+.cube svg{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.cube text{fill:#c9c9c9;font-size:11px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.small.home{position:absolute;right:18px;top:132px;width:30px;height:28px;padding:0;display:grid;place-items:center}
+.small.home svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+aside{padding:16px 22px;overflow:auto;min-height:0}
+aside::after{content:'';display:block;position:sticky;bottom:-16px;height:34px;margin:-34px -22px 0;background:linear-gradient(rgba(31,31,31,0),var(--bg));pointer-events:none;opacity:0}
+aside.more::after{opacity:1}
+aside.left{border-right:1px solid var(--line)}
+aside.right{border-left:1px solid var(--line)}
+h2{font-size:15px;font-weight:600;color:var(--text);margin:0 0 9px;display:flex;align-items:center;gap:10px;min-height:32px}
+h2 span{flex:1}
+h2 .seg{font-weight:400;font-size:14px}
+h2 .seg button{padding:4px 12px}
+h2 .seg button:disabled{color:#5c5c5c;cursor:default}
+section+section{margin-top:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;width:max-content;max-width:100%;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{background:none;border:0;padding:7px 12px;white-space:nowrap;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button:hover:not([aria-pressed=true]){color:var(--text)}
+.seg button[aria-pressed=true]{background:var(--text);color:var(--bg);font-weight:600}
+.small{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:5px 11px;color:var(--muted);font-size:14px;font-weight:400}
+.small:hover:not(:disabled){color:var(--text);border-color:var(--line2)}
+.small:disabled,.step button:disabled{color:#5c5c5c;cursor:default}
+.pane.zoomed{width:382px;max-width:100%;max-height:330px;overflow:auto;background:var(--sunk);border-radius:8px;scrollbar-color:#5c5c5c transparent}
+.zoom{display:flex;gap:4px}
+.zoom[hidden]{display:none}
+.zoom .small{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
+.many{cursor:cell}
+.many[data-many=cut]{cursor:crosshair}
+.plan svg{display:block;touch-action:none;user-select:none;-webkit-user-select:none;overflow:visible}
+.step{display:flex;gap:4px;align-items:center;color:var(--muted);font-size:14px;white-space:nowrap}
+.sizes{display:flex;gap:10px;align-items:center;margin-top:8px;color:var(--muted);font-size:14px}
+.sizes>span{margin-left:auto;white-space:nowrap;font-size:13px}
+.sizes .step button{width:28px}
+.step button{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:18px;line-height:1;padding:0;color:var(--text)}
+.step button:hover:not(:disabled){border-color:var(--line2);background:var(--surface2)}
+.plan.pulling .step{opacity:.35}
+.sizes .step span{color:var(--text)}
+.step .count{width:34px;height:30px;padding:0;text-align:center;border-radius:8px;border:1px solid var(--line);background:var(--sunk);color:var(--text);font:inherit;appearance:textfield;-moz-appearance:textfield}
+.step .count::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.step .count:hover{border-color:var(--line2)}
+.step .count:focus-visible{outline:2px solid var(--text);outline-offset:1px}
+.hit{fill:transparent}
+.wall,.knob{cursor:pointer}
+.wall line{stroke:#a6a6a6;stroke-linecap:round}
+.wall.open line{stroke:#8f8f8f;stroke-linecap:butt}
+.wall:hover line,.wall:focus-visible line{stroke:#ef3b46}
+.wall.open:hover line,.wall.open:focus-visible line{stroke:#fff;stroke-dasharray:none}
+.free{cursor:cell}
+.free path{stroke:none}
+.free:hover rect{stroke:#8a8a8a;fill:#262626}
+.free:hover path{stroke:#c9c9c9}
+.knob circle{fill:#f0f0f0;stroke:#1f1f1f}
+.knob path{stroke:#1f1f1f;fill:none;stroke-linecap:round}
+.knob.away circle{fill:#1f1f1f;stroke:#f0f0f0}
+.knob.away path{stroke:#f0f0f0}
+.knob.away:hover circle,.knob.away:focus-visible circle{fill:var(--accent)}
+.knob .what{fill:rgba(216,50,60,.5);opacity:0;pointer-events:none;stroke:none}
+.knob.add .what{fill:rgba(255,255,255,.22)}
+.knob:hover .what,.knob:focus-visible .what{opacity:1}
+.grip rect.bar{fill:#f0f0f0;stroke:#1f1f1f}
+.grip.of-base rect.bar{fill:#7d7d7d;stroke:none}
+.grip.of-base:hover rect.bar,.grip.of-base:focus-visible rect.bar{fill:#f0f0f0}
+.grip.x{cursor:ew-resize}
+.grip.y{cursor:ns-resize}
+.seam.x{cursor:ew-resize}
+.seam.y{cursor:ns-resize}
+.seam rect.bar{fill:#f0f0f0;stroke:#1f1f1f}
+.seam:hover .cut,.seam:focus-visible .cut{stroke-dasharray:none}
+.cutcell{cursor:crosshair}
+.cutcell rect{fill:rgba(0,0,0,.34)}
+.cutcell:hover rect{fill:rgba(255,255,255,.16)}
+.tag text{font-weight:600;fill:#fff;text-anchor:middle;dominant-baseline:central}
+.body{cursor:grab}
+.dragging,.dragging *{cursor:grabbing!important}
+.ghost{position:fixed;z-index:5;pointer-events:none;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:6px;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000}
+.ghost[hidden]{display:none}
+.ghost svg{display:block;overflow:visible}
+.hintline{color:var(--muted);font-size:14px;margin:9px 0 0;min-height:42px;display:flex;gap:10px;align-items:flex-start}
+.hintline span{flex:1}
+.hintline b{color:var(--text);font-weight:600}
+.choice{display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center}
+.choice h2{margin:0}
+.choice .say{grid-column:1/-1;margin-top:5px}
+.choice+.choice{margin-top:8px}
+.choice .seg#plate{grid-column:2;justify-self:start}
+.pick+#plate{margin-top:8px}
+.line{display:flex;gap:10px;align-items:center;flex:0 0 100%;flex-wrap:wrap}
+.pick[hidden]{display:none}
+.pick[hidden]+#plate{margin-top:0}
+.choice+.choice.next{margin-top:10px}
+/* a list to choose from, as wide as there is room; the colour in front of it opens the colours */
+.pick{display:flex;gap:8px;align-items:center;min-width:0}
+select,input.field{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;height:36px;padding:0 12px}
+select{flex:1;min-width:0;appearance:none;-webkit-appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23ababab' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 11px center}
+select:hover,input.field:hover{border-color:var(--line2)}
+select:focus-visible,input.field:focus-visible{outline:2px solid var(--text);outline-offset:1px}
+.pick .small{height:36px}
+.dot{width:36px;height:36px;flex:none;border-radius:50%;border:3px solid var(--bg);box-shadow:0 0 0 1px #8a8a8a;padding:0}
+.dot:hover,.dot[aria-expanded=true]{box-shadow:0 0 0 2px var(--text)}
+.pop{position:fixed;z-index:6;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:14px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:grid;grid-template-columns:repeat(5,52px);gap:10px 4px}
+.pop[hidden]{display:none}
+.pop button,.pop label{background:none;border:0;padding:0;display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--muted);cursor:pointer}
+.pop i{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 1px #6d6d6d}
+.pop button[aria-pressed=true]{color:var(--text);font-weight:600}
+.pop button[aria-pressed=true] i,.pop button:hover i{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text)}
+.pop label{grid-column:1/-1;display:flex;justify-content:flex-start;gap:10px;font-size:14px;border-top:1px solid var(--line);padding-top:11px;margin-top:2px}
+.pop input{width:44px;height:28px;padding:2px;background:var(--bg);border:1px solid var(--line2);border-radius:7px;cursor:pointer}
+#own{width:min(520px,94vw)}
+#own .fields{display:grid;grid-template-columns:150px minmax(0,1fr);gap:11px 14px;align-items:center;margin:16px 0 4px}
+#own .fields label{color:var(--muted)}
+#own .fields .field{width:100%}
+.warn,.say.warn{color:#ff7a80}
+.say.warn:empty{display:none}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 2px 6px;display:flex;flex-direction:column;align-items:center;text-align:center;font-size:12px;line-height:1.2;color:var(--text)}
+.tile svg{width:38px;height:38px;display:block;margin:0 auto 5px}
+.tile:hover:not(:disabled){border-color:var(--line2)}
+.tile[aria-pressed=true]{border-color:var(--text);background:var(--surface2)}
+.tile:disabled{opacity:.38;cursor:default}
+.say{color:var(--muted);font-size:14px;margin:8px 0 0}
+.say b{color:var(--text);font-weight:600}
+.big{color:var(--muted);margin:6px 0 0}
+.parts{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line);font-size:14px}
+.parts li{display:grid;grid-template-columns:76px 74px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+.parts b{color:var(--text);font-weight:600}
+.parts .more{display:block}
+.parts:empty{display:none}
+.opts{display:flex;gap:10px 14px;flex-wrap:wrap;margin-top:11px;align-items:center}
+.opts:empty{display:none}
+footer{grid-column:1/-1;border-top:1px solid var(--line);background:var(--surface);padding:13px 24px;display:flex;gap:24px;align-items:center}
+footer b{color:var(--text);font-weight:600;display:block}
+footer span{color:var(--muted);font-size:14px}
+.main{margin-left:auto;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 22px;font-weight:600;font-size:16px;white-space:nowrap}
+.main:hover:not(:disabled){background:#c81a26}
+.main:disabled{background:var(--surface2);color:#6d6d6d;cursor:default}
+dialog{background:var(--surface);color:var(--body);border:1px solid var(--line2);border-radius:14px;padding:24px 28px;width:min(860px,94vw);max-height:94vh;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+dialog[open]{display:flex;flex-direction:column}
+dialog>*{flex:none}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{font-size:20px;color:var(--heading);letter-spacing:-.01em}
+.list{border:1px solid var(--line);border-radius:10px;flex:0 1 auto;min-height:120px;max-height:360px;overflow:auto;background:var(--bg)}
+.list label{display:grid;grid-template-columns:18px minmax(0,1fr) 104px 92px 62px;gap:10px;align-items:center;padding:8px 14px;cursor:pointer;border-bottom:1px solid var(--line)}
+.list label:last-child{border-bottom:0}
+.list label:hover{background:var(--surface2)}
+.list input{width:17px;height:17px;accent-color:var(--text);margin:0}
+.list .step button{width:26px;height:26px;font-size:16px}
+.list .step span{min-width:14px;text-align:center;color:var(--text)}
+.list .name{color:var(--text)}
+.list .num{text-align:right;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.list label.off .name,.list label.off .num{color:#6d6d6d}
+/* one card per plate: the bed from above with what lies on it */
+.plates{margin:14px 0 0;padding:0 0 2px;list-style:none;display:grid;grid-auto-flow:column;grid-auto-columns:138px;gap:10px;overflow-x:auto}
+.plates li{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.35;color:var(--muted)}
+.plates svg{display:block;width:100%;margin-bottom:6px}
+.plates b{color:var(--text);font-weight:600;display:block}
+dialog .end{display:flex;gap:12px;align-items:center;margin-top:18px}
+dialog .end p{margin:0;flex:1;font-size:14px;color:var(--muted)}
+dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text);overflow-wrap:anywhere}
+.done{background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:13px 16px;margin-top:14px}
+.done p{margin:0 0 5px}
+.done p:last-child{margin:0}
+@media (max-height:860px) and (min-width:1181px){header{padding:9px 24px 8px}footer{padding:7px 24px}aside{padding:10px 22px}.app{min-height:640px}section+section{margin-top:11px}.choice+.choice{margin-top:6px}.choice+.choice.next{margin-top:8px}.choice .say{margin-top:3px}}          /* a small laptop: everything closer together, so the kind of base is in sight */
+@media (max-width:1180px){.app{grid-template-columns:424px minmax(0,1fr);grid-template-rows:auto 54vh auto auto;height:auto}aside.left{grid-row:2/4}aside.right{border-top:1px solid var(--line)}}
+@media (max-width:760px){.app{display:block}.view{height:56vh}aside.left,aside.right{border:0;border-top:1px solid var(--line)}header,footer{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>Organizer builder</h1><p>Lay out boxes on a base, fill them, get the print file.</p><button class="small" id="undo">Undo</button><button class="small" id="redo">Redo</button><button class="small" id="clear">Start empty</button></header>
+  <aside class="left">
+    <section><h2><span>From above</span><div class="zoom" id="zoom" hidden><button class="small" id="zoomout" aria-label="Plan smaller" title="Smaller">−</button><button class="small" id="zoomin" aria-label="Plan larger" title="Larger">+</button></div><div class="seg" id="mode" role="group" aria-label="What to change on the plan"></div></h2>
+      <div class="plan" id="planbox"><div class="pane" id="pane"><svg id="plan" role="group" aria-label="Base with boxes"></svg></div><div class="sizes"><div class="step" id="widestep"></div><div class="step" id="deepstep"></div><span id="basesize"></span></div></div>
+      <p class="hintline" role="status"><span id="hint"></span><button class="small" id="hintundo" hidden>Undo</button><button class="small" id="auto" title="The builder cuts the base itself: as few and as equal parts as possible" hidden>Automatic</button></p>
+    </section>
+    <section class="choice next"><h2>Printer</h2><div class="pick"><select id="printer" aria-label="Printer"></select><button class="small" id="editprinter">Edit</button><div class="seg" id="nozzle" role="group" aria-label="Nozzle"></div></div><p class="say" id="printersay"></p></section>
+    <section class="choice next"><h2>Boxes</h2><div class="pick"><button class="dot" id="dot0" aria-label="Colour of the boxes" aria-expanded="false"></button><select id="fil0" aria-label="Filament of the boxes"></select><button class="small" id="editfil0">Edit</button></div></section>
+    <section class="choice"><h2>Inserts</h2><div class="pick"><button class="dot" id="dot1" aria-label="Colour of the inserts" aria-expanded="false"></button><select id="fil1" aria-label="Filament of the inserts"></select><button class="small" id="editfil1">Edit</button></div></section>
+    <section class="choice next"><h2>Base</h2><div class="pick" id="basefil"><button class="dot" id="dot2" aria-label="Colour of the base" aria-expanded="false"></button><select id="fil2" aria-label="Filament of the base"></select><button class="small" id="editfil2">Edit</button></div><div class="seg" id="plate" role="group" aria-label="Kind of base"></div><p class="say" id="platesay"></p></section>
+  </aside>
+  <div class="view" id="view"><div class="where"><div class="seg" id="where" role="group" aria-label="Where it stands"></div><div class="finish" id="finish" role="group" aria-label="Colour or material"></div><div class="finish" id="top" role="group" aria-label="Worktop"></div></div><div class="cube" id="cube" role="group" aria-label="View"></div><button class="small home" id="home" aria-label="First view again" title="First view again"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l6-5.5L14 8M3.7 6.6V13.5h8.6V6.6"/></svg></button><button class="small see" id="see" aria-pressed="false">See inside</button><div class="hint">Drag to turn, also from below. Scroll to zoom.</div></div>
+  <aside class="right">
+    <div id="nobox"><h2><span id="notitle"></span></h2><p class="big" id="notext"></p><ul class="parts" id="partlist"></ul><div class="opts" id="partopts"></div></div>
+    <div id="hasbox">
+      <section><h2><span id="boxname"></span><button class="small" id="copy">Copy</button><button class="small" id="remove">Remove</button></h2>
+        <div class="seg" id="units" role="group" aria-label="Height of the box"></div>
+        <div class="opts" id="wallopts"></div></section>
+      <section><h2><span id="spacename"></span></h2><div class="tiles" id="tiles"></div><p class="say" id="use"></p><div class="opts" id="opts"></div></section>
+      <section id="deepsec"><h2><span>Depth of the slots</span></h2><div class="seg" id="deep" role="group" aria-label="Depth"></div><p class="say" id="deepsay"></p></section>
+      <section id="samesec"><button class="small" id="same"></button></section>
+    </div>
+  </aside>
+  <footer><div><b id="sum"></b><span id="sumsay"></span></div><button class="main" id="print">Print…</button></footer>
+</div>
+<div class="ghost" id="ghost" hidden></div>
+<div class="pop" id="pop" role="dialog" aria-label="Colour" hidden></div>
+<dialog id="own" aria-labelledby="owntitle"><form method="dialog"><h2 id="owntitle"></h2><p class="say" id="ownsay"></p><div class="fields" id="ownfields"></div>
+  <div class="end"><button class="small" type="button" id="ownremove">Remove</button><p></p><button class="small" type="button" id="ownclose">Cancel</button><button class="main" id="ownsave" style="margin:0">Save</button></div></form></dialog>
+<dialog id="dialog" aria-labelledby="dialogtitle"><h2 id="dialogtitle"><span>What do you want to print?</span><button class="small" id="all">All</button><button class="small" id="none">None</button><button class="small" id="onlyins">Only inserts</button></h2>
+  <div class="list" id="list"></div>
+  <div class="opts"><span>Click of the inserts</span><div class="seg" id="click" role="group" aria-label="Click of the inserts"></div></div><p class="say" id="clicksay"></p>
+  <p class="say warn" id="toobig"></p>
+  <ul class="plates" id="plates"></ul>
+  <div class="done" id="done" hidden><p>Saved in your Downloads: <code id="file"></code></p><p id="donesay"></p></div>
+  <div class="end"><p id="note"></p><button class="small" id="close">Close</button><button class="main" id="make" style="margin:0">Save the print file</button></div></dialog>
+<script>/*THREE*/</script>
+<script>/*SHAPES*/</script>
+<script>/*DESIGN*/</script>
+<script>/*PROJECT*/</script>
+<script>/*SCENES*/</script>
+<script>/*DATA*/</script>
+<script type="module">
+/*MANIFOLD*/
+const D = window.DATA, $ = q => document.querySelector(q), CELL = 42, bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+D.sets = JSON.parse(await new Response(new Blob([bytes(D.sets.b64)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());          // the print settings of every printer
+const M = await Module({ wasmBinary: bytes(D.wasm) }); M.setup(); delete D.wasm;
+const G = window.organizerShapes(M, D.geom), L = window.organizerDesign(G, D), O = window.organizer, TYPE = Object.fromEntries(D.types.map(t => [t.key, t])), MM = D.geom;
+const time = m => { m = Math.max(5, Math.round(m / 5) * 5); const h = Math.floor(m / 60); return h >= 10 ? `${Math.round(m / 60)} h` : `${h ? h + ' h ' : ''}${m % 60 ? m % 60 + ' min' : ''}`.trim(); };
+
+// ---------- the design, its history, and where it is kept: in the address (bookmark = saved design) and in this browser
+const EMPTY = { base: [4, 4], ...L.printing(), plate: 'screws', click: 'firm', want: {}, boxes: [] }, START = L.clean({ ...EMPTY, boxes: [        // the table set for 24 tools: screwdrivers; pliers; shears; tweezers; picks; knife, glue and long hook
+  { cells: [[2, 2], [3, 2], [2, 3], [3, 3]], units: 15, open: [], fill: { '2,2': { type: '25-slots' }, '3,2': { type: '25-slots' }, '2,3': { type: '25-slots' }, '3,3': { type: '25-slots' } } },
+  { cells: [[2, 0], [3, 0], [2, 1], [3, 1]], units: 10, open: ['2,0,x', '2,1,x', '2,0,y', '3,0,y'], fill: { '2,0': { type: 'saddle', pliers: 130 } } }, { cells: [[0, 2]], units: 15, open: [], fill: { '0,2': { type: '3-lanes' } } },
+  { cells: [[0, 1]], units: 10, open: [], fill: { '0,1': { type: '9-slots' } } }, { cells: [[1, 1]], units: 10, open: [], fill: { '1,1': { type: '9-slots' } } }, { cells: [[0, 0], [1, 0]], units: 10, open: ['0,0,x'], fill: { '0,0': { type: 'own', cols: 1, rows: 2 } } }] });
+let d = START, sel = { box: 0, cell: [2, 3] }, past = [], ahead = [], said = null;
+const KEEP = 'organizer-builder-2';
+function load() {
+  let raw = null; try { raw = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch { /* no design in the address */ }
+  if (!raw) try { raw = JSON.parse(localStorage.getItem(KEEP)); } catch { /* storage switched off */ }
+  if (raw) d = L.clean(raw); choose();
+}
+function choose() { const b = d.boxes[sel.box] ?? d.boxes[sel.box = d.boxes.length - 1]; if (!b) { sel = { box: -1, cell: null }; return; } if (!sel.cell || !L.has(b.cells, sel.cell)) sel.cell = L.order(b.cells)[0]; }
+function keep() { const t = JSON.stringify(d); history.replaceState(null, '', '#' + encodeURIComponent(t)); try { localStorage.setItem(KEEP, t); } catch { /* storage switched off */ } }
+const P = () => L.who(d);
+/* Colours of the pieces */
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hex = l => '#' + l.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join(''), mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
+const lum = c => rgb(c).reduce((s, v, i) => s + [.2126, .7152, .0722][i] * (v / 255) ** 2.2, 0), dark = c => (lum(c) + .05) / .066 < 1.9, BOX = () => d.fil[0].c, INS = () => d.fil[1].c, FOOT = () => d.fil[2].c, TONE = { box: BOX, insert: INS, base: FOOT }, reddish = c => Math.hypot(...rgb(c).map((v, i) => v - rgb('#ef3b46')[i])) < 120, bright = (c, k) => dark(c) ? c : mix(c, '#ffffff', k);
+function change(next, s, limit = false) { said = null; showMost = limit; if (JSON.stringify(next) === JSON.stringify(d)) { if (s) sel = s; choose(); show(); return; } past.push([d, sel]); if (past.length > 200) past.shift(); ahead = []; d = next; if (s) sel = s; choose(); show(); }
+function step(from, to) { if (drag) return; const p = from.pop(); if (!p) return; said = null; showMost = false; to.push([d, sel]); [d, sel] = p; sel = { ...sel }; choose(); show(); }
+const setBox = (b, cell = sel.cell) => change({ ...d, boxes: d.boxes.map((q, i) => i === sel.box ? b : q) }, { box: sel.box, cell });
+let undoable = true, quiet = 0; const tell = (text, undo = true) => { said = text; undoable = undo; hint(); clearTimeout(quiet); quiet = setTimeout(() => { if (said === text) { said = null; hint(); } }, 9000); };                     // what was just taken away, with Undo next to it
+const box = () => d.boxes[sel.box], room = () => L.roomOf(box(), sel.cell);
+function setSpec(spec, cells = room().cells) { const fill = { ...box().fill }; for (const c of cells) { if (spec) fill[L.id(c)] = { ...spec }; else delete fill[L.id(c)]; } setBox({ ...box(), fill }); }
+
+// ---------- the plan
+const path = loops => loops.map(l => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${(-y).toFixed(2)}`).join('L') + 'Z').join('');
+let count = 0;
+function inside(cells, spec, colour) {                              // an insert seen from above, clipped to its space
+  const Y = G.layout(cells, spec), id = `c${++count}`; let q = '';
+  const rect = (x0, x1, y0, y1, o = 1) => `<rect x="${x0}" y="${-y1}" width="${x1 - x0}" height="${y1 - y0}" opacity="${o}"/>`;
+  if (Y.ridges) {
+    const [a, b] = G.range(cells, 1 - Y.across), lo = (a - .5) * CELL, hi = (b + .5) * CELL, n = Y.grooves * 12, side = s => Array.from({ length: n + 1 }, (_, i) => { const u = Y.from + Y.length * i / n; return [u, s * Y.wave(u)]; });
+    for (const v of Y.ridges) for (const [w, o] of [[15, .45], [3.2, 1]]) q += Y.grooves ? `<path d="${path([[...side(1).map(([u, d]) => [u, v + w + d]), ...side(-1).reverse().map(([u, d]) => [u, v - w + d])].map(([u, x]) => Y.across ? [u, x] : [x, u])])}" opacity="${o}"/>` : Y.across ? rect(lo, hi, v - w, v + w, o) : rect(v - w, v + w, lo, hi, o);
+  }
+  else {
+    for (const w of Y.walls) q += w.run ? rect(w.at - w.t / 2, w.at + w.t / 2, w.from, w.to) : rect(w.from, w.to, w.at - w.t / 2, w.at + w.t / 2);
+    if (Y.ends) for (const s of G.sides(cells)) if (Y.ends.all || (s.run !== Y.across)) { const e = s.line - s.s * (G.BODY + .42); let a = s.from - 2.5, b = s.to + 2.5; if (Y.ends.from > -Infinity) a = Math.max(a, Y.ends.from); q += s.run ? rect(a, b, e - .45, e + .45) : rect(e - .45, e + .45, a, b); }
+  }
+  return `<clipPath id="${id}"><path d="${path(G.outline(cells, G.BODY))}"/></clipPath><g clip-path="url(#${id})" fill="${colour}">${q}</g>`;
+}
+/* Everything that can be added can be taken away in the same place:
+   box: click or drag over free cells <-> x on its corner, drag it off the base, Delete · side of a box: pull out <-> push in · one cell: + <-> - on the chosen cell · wall: a click <-> a click · base: pull or + <-> push or - */
+const ROOM = 380, TOP = 20, SIDE = 20; let HIGH = 304;                   // the plan in screen pixels, with room for the grips of the base
+let mode = 'boxes', spot1 = [0, 0], showMost = false;                // the plan changes the boxes, or the parts of the base; the part last touched (one of its cells); the printer's limit also among the boxes, after a printer is chosen
+let reveal = () => { }, seen3 = '', px = 1, unit = 1, zoom = 1, drag = null, plateOf = new Map();    // px = mm per screen pixel, unit = pixels per cell; which plate a part of the base is printed on: 'column,row' of its first cell -> number
+const HINT = {
+  free: 'New box: click for one cell, drag for more.', cell: 'Drag the box to move it, onto another to change places, or off the base to remove it.', grip: 'Pull or push this side to make the box larger or smaller. A click adds one row.',
+  wall: 'Click to take this wall out: two spaces become one.', open: 'Click to put this wall back.', add: 'Add this cell to the box.', less: 'Take this cell away from the box.', kill: 'Remove this box.', base: 'Pull or push to change the size of the base.',
+  seam: 'The base is cut here. Drag the line to move it.', cutline: 'Drag this line to move it, click it to remove it.', cutcell: 'Drag over cells: they become one part.' };
+function hint(over) {                                                // one line under the plan: what is under the mouse, what happened, or what can be done
+  const cutting = mode === 'base', idle = cutting ? d.base[0] * d.base[1] === 1 ? 'One cell: nothing to cut.' : L.parts(d).n > 1 ? '<b>Drag over cells</b> to draw a part. <b>Drag</b> a dashed line to move it, <b>click</b> it to remove it.' : 'One part. <b>Drag over cells</b> to cut it.' : null;
+  const text = drag ? drag.say : said ?? (over ? HINT[over] : idle ?? (d.boxes.length ? '<b>Move</b> a box by dragging it, <b>remove</b> it with × or by dragging it off the base. Pull a white bar for its <b>size</b>.' : 'Click a free cell, or drag over several, to make a box.'));
+  $('#hint').innerHTML = text || ''; $('#hintundo').hidden = !(said && undoable && !drag); $('#auto').hidden = !cutting || !d.split || !$('#hintundo').hidden;
+}
+const round = () => Math.min(8.5, Math.max(5.5, unit * .17));          // the round buttons, in screen pixels
+const knob = (x, y, kind, act, name, what = '') => { const r = round() * px, a = r * .42, k = r * .32; return `<g class="knob ${kind === '+' ? 'add' : 'away'}" ${act} tabindex="0" role="button" aria-label="${name}">${what && `<path class="what" d="${what}"/>`}<circle cx="${x}" cy="${-y}" r="${r}" stroke-width="${1.6 * px}"/><path d="${kind === '×' ? `M${x - k} ${-y - k}l${2 * k} ${2 * k}m0 ${-2 * k}l${-2 * k} ${2 * k}` : `M${x - a} ${-y}h${2 * a}${kind === '+' ? `M${x} ${-y - a}v${2 * a}` : ''}`}" stroke-width="${1.8 * px}"/><circle cx="${x}" cy="${-y}" r="${r * 1.4}" style="fill:transparent;stroke:none"/></g>`; };
+const grip = (x, y, a, act, name, of = '', long = 20) => { const w = (a ? long : 5) * px, h = (a ? 5 : long) * px, u = (a ? long + 8 : 17) * px, v = (a ? 17 : long + 8) * px; return `<g class="grip ${a ? 'y' : 'x'} ${of}" ${act} tabindex="0" role="button" aria-label="${name}"><rect class="hit" x="${x - u / 2}" y="${-y - v / 2}" width="${u}" height="${v}"/><rect class="bar" x="${x - w / 2}" y="${-y - h / 2}" width="${w}" height="${h}" rx="${2.5 * px}" stroke-width="${px}"/></g>`; };
+/* The most the printer prints in one piece, as a red outline around a part, a little outside of it */
+let labels = [];                                                     // where the texts on the parts are
+function most(D0, part, rect, back) {
+  const at = c => part.list[Math.max(0, part.of(c))], m = L.limit(D0, rect ?? at(spot1.map((v, a) => Math.min(v, D0.base[a] - 1))), back); if (!m) return ['', '']; const [x, y, w, h] = m.rect, t = `Max ${m.of.join(' × ')}`, W = (t.length * 7.4 + 14) * px, H = 19 * px, o = 3 * px, X = x * CELL - 21 - o, Y = -(y + h) * CELL + 21 - o, wide = w * CELL + 2 * o, high = h * CELL + 2 * o, grip = [(D0.base[0] - 1) * 21 - 22 * px, -D0.base[1] * CELL + 21 - 16 * px, 44 * px, 12 * px];
+  const places = [[X, Y - H], [X + wide - W, Y - H], [X, Y + high - H], [X + wide - W, Y + high - H], [X, Y], [X + wide - W, Y]], free = places.find(([a, b]) => ![grip, ...labels].some(q => a < q[0] + q[2] && q[0] < a + W && b < q[1] + q[3] && q[1] < b + H));          // its name only where it covers nothing else
+  return [`<rect x="${X}" y="${Y}" width="${wide}" height="${h * CELL + 2 * o}" rx="${4 * px}" fill="none" stroke="#1a1a1a" stroke-width="${5 * px}"/><rect x="${X}" y="${Y}" width="${wide}" height="${high}" rx="${4 * px}" fill="none" stroke="#ef3b46" stroke-width="${2.4 * px}"/>`, free ? `<g class="tag"><rect x="${free[0]}" y="${free[1]}" width="${W}" height="${H}" rx="${4 * px}" fill="#b3141f"/><text x="${free[0] + W / 2}" y="${free[1] + H / 2}" font-size="${12.5 * px}">${t}</text></g>` : ''];
+}
+function drawPlan() {
+  const D0 = drag?.next ?? d, S0 = drag?.sel ?? sel, [nx, ny] = D0.base, W = nx * CELL, H = ny * CELL, s = $('#plan'), had = s.contains(document.activeElement) ? document.activeElement.dataset.k : null; count = 0;
+  HIGH = Math.min(304, Math.max(236, innerHeight - 610)); const whole = Math.min((ROOM - SIDE) / nx, HIGH / ny, 80); if (whole >= 36) zoom = 1; else zoom = Math.max(1, Math.min(zoom, 48 / whole));
+  unit = Math.min(whole * zoom, drag?.kind === 'base' ? drag.unit : 80); px = CELL / unit;          // while the base is pulled its cells keep their size
+  $('#pane').classList.toggle('zoomed', zoom > 1); $('#zoom').hidden = whole >= 36; $('#zoomout').disabled = zoom <= 1; $('#zoomin').disabled = whole * zoom > 47.9; const many = nx * ny > 400;          // many cells: one drawing for all of them
+  s.setAttribute('viewBox', `${-CELL / 2 - px} ${-H + CELL / 2 - TOP * px} ${W + (SIDE + 1) * px} ${H + (TOP + 4) * px}`); s.style.width = `${nx * unit + SIDE + 1}px`;
+  const cellBox = c => `M${c[0] * CELL - 21} ${-c[1] * CELL - 21}h42v42h-42Z`, all = (n, m, x = 0, y = 0) => Array.from({ length: n * m }, (_, i) => [x + i % n, y + Math.floor(i / n)]), none = D0.plate === 'none', part = none ? null : L.parts(D0), cutting = mode === 'base' && !!part, b0 = cutting ? null : D0.boxes[S0.box], tones = dark(FOOT()) ? ['#2b2b2b', '#3d3d3d', '#4b4b4b', '#343434', '#545454', '#232323'] : [.3, .1, .2, .4, 0, .5].map(k => mix(FOOT(), '#000000', k)), squares = cells => cells.map(([i, j]) => `M${i * CELL - 18.4} ${-j * CELL - 18.4}h36.8v36.8h-36.8Z`).join('');
+  let q = '';
+  if (none) q += `<path d="${path(G.outline(all(nx, ny), 0))}" fill="none" stroke="#5c5c5c" stroke-width="${1.2 * px}" stroke-dasharray="${4 * px} ${4 * px}"/>`;
+  else part.list.forEach(([x, y, n, m], i) => { q += `<path d="${path(G.outline(all(n, m, x, y), 0))}" fill="${tones[part.tone[i] % 6]}" stroke="#5c5c5c" stroke-width="${1.2 * px}"/>`; });
+  if (cutting) {                                                     // the base alone, its parts with their size; the boxes only as outlines, to see which of them hold parts together
+    if (many) q += `<g class="many" data-many="cut" data-hint="cutcell"><path d="${squares(all(nx, ny))}" fill="rgba(0,0,0,.34)"/><rect x="-21" y="${21 - H}" width="${W}" height="${H}" style="fill:transparent"/><rect class="over" width="42" height="42" fill="rgba(255,255,255,.22)" visibility="hidden"/></g>`;
+    else for (const [i, j] of all(nx, ny)) q += `<g class="cutcell" data-cut="${i},${j}" data-hint="cutcell"><rect x="${i * CELL - 18.4}" y="${-j * CELL - 18.4}" width="36.8" height="36.8" rx="3"/><rect x="${i * CELL - 21}" y="${-j * CELL - 21}" width="42" height="42" style="fill:transparent"/></g>`;
+    for (const b of D0.boxes) q += `<path d="${path(G.outline(b.cells, 3.4))}" fill="rgba(255,255,255,.05)" stroke="#9a9a9a" stroke-width="${px}" pointer-events="none"/>`;
+  }
+  /* What a cut is pulled by: under the boxes there, on top of everything here. Its bar lies where no other line crosses */
+  const seam = (e, i) => {
+    const wide = Math.min(cutting ? 13 : 9, unit * (cutting ? .6 : .35)) * px, at = e.at * CELL - 21, lo = e.from * CELL - 21, hi = e.to * CELL - 21, stops = [e.from, ...part.seams.filter(s => s.a !== e.a && s.at > e.from && s.at < e.to && s.from <= e.at && s.to >= e.at).map(s => s.at), e.to], [u, v] = stops.slice(1).map((s, k) => [stops[k], s]).reduce((p, c) => c[1] - c[0] > p[1] - p[0] ? c : p), m = (u + v) / 2 * CELL - 21, [w, h] = e.a ? [20, 5] : [5, 20];
+    const hit = e.a ? `x="${lo}" y="${-at - wide / 2}" width="${hi - lo}" height="${wide}"` : `x="${at - wide / 2}" y="${-hi}" width="${wide}" height="${hi - lo}"`, [cx, cy] = e.a ? [m, -at] : [at, -m];
+    return `<g class="seam ${e.a ? 'y' : 'x'}" data-seam="${i}" data-hint="${cutting ? 'cutline' : 'seam'}" data-k="seam:${e.a},${e.at},${e.from}" role="button" ${cutting ? 'tabindex="0"' : ''} aria-label="Cut between ${e.a ? 'row' : 'column'} ${e.at} and ${e.at + 1}: arrow keys move it, Enter removes it">${cutting ? dashes(e) : ''}<rect class="hit" ${hit}/>${cutting && (v - u) * unit > 34 ? `<rect class="bar" x="${cx - w / 2 * px}" y="${cy - h / 2 * px}" width="${w * px}" height="${h * px}" rx="${2.5 * px}" stroke-width="${px}"/>` : ''}</g>`;
+  };
+  const dashes = e => { const o = 5 * px, end = e.a ? nx : ny, lo = e.from * CELL - 21 - (e.from ? 0 : o), hi = e.to * CELL - 21 + (e.to < end ? 0 : o), at = e.at * CELL - 21, l = e.a ? `M${lo} ${-at}L${hi} ${-at}` : `M${at} ${-lo}L${at} ${-hi}`; const k = unit < 14 ? .6 : 1; return `<path d="${l}" stroke="#1a1a1a" stroke-width="${4.4 * k * px}" pointer-events="none"/><path class="cut" d="${l}" stroke="#fff" stroke-width="${1.8 * k * px}" stroke-dasharray="${6 * k * px} ${4 * k * px}" pointer-events="none"/>`; };
+  if (!cutting && many) q += `<g class="many" data-many="free" data-hint="free"><path d="${squares(all(nx, ny).filter(c => L.free(D0, c)))}" fill="#1c1c1c"/><rect x="-21" y="${21 - H}" width="${W}" height="${H}" style="fill:transparent"/><rect class="over" width="42" height="42" fill="rgba(255,255,255,.22)" visibility="hidden"/></g>`;
+  if (!cutting && !many) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (L.free(D0, [i, j])) { const x = i * CELL, y = -j * CELL, a = 5 * px; q += `<g class="free" data-free="${i},${j}" data-hint="free" data-k="cell:${i},${j}" tabindex="0" role="button" aria-label="Free cell, column ${i + 1}, row ${j + 1} from the front: make a box"><rect x="${x - 18.4}" y="${y - 18.4}" width="36.8" height="36.8" rx="3" fill="#1c1c1c" stroke="#3c3c3c" stroke-width="${px}"/><path d="M${x - a} ${y}h${2 * a}M${x} ${y - a}v${2 * a}" stroke-width="${1.6 * px}"/></g>`; }
+  if (part && !cutting && (!drag || drag.kind === 'seam')) q += part.seams.map(seam).join('');
+  if (!cutting) D0.boxes.forEach((b, n) => {
+    const on = n === S0.box, spaces = L.rooms(b), here = on ? spaces.find(r => L.has(r.cells, S0.cell)) : null, big = L.tooBig(D0, b.cells);
+    q += `<g class="body" data-box="${n}" data-hint="cell"><path d="${path(G.outline(b.cells, .25))}" fill="${BOX()}" stroke="${big ? '#ef3b46' : on ? '#fff' : '#6d6d6d'}" stroke-width="${(on || big ? 2 : 1.2) * px}" ${big ? `stroke-dasharray="${5 * px} ${4 * px}"` : ''}/>`;
+    for (const r of spaces) q += `<path d="${path(G.outline(r.cells, G.IN))}" fill="${r.spec && dark(INS()) ? (r === here ? '#c4c4c4' : '#8c8c8c') : r === here ? '#3a3a3a' : '#222'}"/>` + (!r.spec ? '' : unit < 11 ? `<path d="${path(G.outline(r.cells, 7))}" fill="${bright(INS(), r === here ? .3 : .1)}"/>` : inside(r.cells, r.spec, bright(INS(), r === here ? .3 : .1)));
+    for (const c of b.cells) q += `<rect class="cell" data-cell="${L.id(c)}" data-box="${n}" data-k="cell:${L.id(c)}" x="${c[0] * CELL - 21}" y="${-c[1] * CELL - 21}" width="42" height="42" fill="transparent" tabindex="0" role="button" aria-label="Box ${n + 1}, cell ${c[0] + 1}, ${c[1] + 1}${big ? ', too large for the printer' : ''}"/>`;
+    q += '</g>';
+  });
+  let texts = ''; labels = []; if (cutting) for (const [x, y, n, m] of part.list) {               // size and plate of a part, as much as there is room for
+    const size = `${n} × ${m}`, no = drag ? null : plateOf.get(`${x},${y}`), [w, h] = [n * unit, m * unit], up = n < m && w < 52 && h >= 60, [long, short] = up ? [h, w] : [w, h], l = no && long >= 66 && short >= 44 ? [`Plate ${no}`, size] : long >= 54 && short >= 22 ? [size] : no && long >= 20 && short >= 16 ? [String(no)] : []; if (!l.length) continue;
+    const X = (x + (n - 1) / 2) * CELL, Y = -(y + (m - 1) / 2) * CELL, u = (Math.max(...l.map(t => t.length)) * 7.2 + 12) * px, v = (l.length * 16 + 5) * px;
+    labels.push(up ? [X - v / 2, Y - u / 2, v, u] : [X - u / 2, Y - v / 2, u, v]); texts += `<g class="tag" pointer-events="none" ${up ? `transform="rotate(-90 ${X} ${Y})"` : ''}><rect x="${X - u / 2}" y="${Y - v / 2}" width="${u}" height="${v}" rx="${6 * px}" fill="rgba(20,20,20,.88)"/>${l.map((t, i) => `<text x="${X}" y="${Y + (i - (l.length - 1) / 2) * 16 * px}" font-size="${13 * px}" ${i ? 'style="fill:#c9c9c9;font-weight:400"' : ''}>${t}</text>`).join('')}</g>`;
+  }
+  const limit = part && (cutting || showMost || !D0.split || drag?.kind === 'seam'); if (limit) q += `<g id="most" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[0]}</g>`;
+  q += texts;
+  if (part) q += part.seams.map(cutting ? seam : dashes).join('');
+  if (b0 && (!drag || drag.kind === 'side')) {
+    const b = b0, sides = L.edges(b), near = unit < 26;                  // cells too small for the round buttons: only × and the bars, the rest after zooming in
+    if (!drag && !near) for (const w of L.walls(b)) {
+      const up = w.a[1] !== w.b[1], x = (w.a[0] + w.b[0]) / 2 * CELL, y = (w.a[1] + w.b[1]) / 2 * CELL, l = 16, k = `${L.id(w.a)}|${L.id(w.b)}`;
+      q += `<g class="wall ${w.open ? 'open' : ''}" data-wall="${k}" data-hint="${w.open ? 'open' : 'wall'}" data-k="wall:${k}" tabindex="0" role="button" aria-label="${w.open ? 'Put the wall back' : 'Take the wall out'}"><line x1="${up ? x - l : x}" x2="${up ? x + l : x}" y1="${up ? -y : -y - l}" y2="${up ? -y : -y + l}" stroke-width="${(w.open ? 1.5 : 2.4) * px}" ${w.open ? `stroke-dasharray="${3 * px} ${5 * px}"` : ''}/>`
+        + `<rect class="hit" x="${up ? x - l : x - 6.5 * px}" y="${up ? -y - 6.5 * px : -y - l}" width="${up ? 2 * l : 13 * px}" height="${up ? 13 * px : 2 * l}"/></g>`;
+    }
+    sides.forEach((e, i) => { const m = (e.from + e.to) / 2 * CELL, at = (e.at + e.s / 2) * CELL, now = drag?.kind === 'side'; if (now ? e.a !== drag.edge.a || e.s !== drag.edge.s : !L.pull(D0, S0.box, e, 1).done && !L.pull(D0, S0.box, e, -1).done) return; if (near && (e.to - e.from + 1) * unit < 24) return;
+      q += grip(e.a ? m : at, e.a ? at : m, e.a, `data-side="${i}" data-hint="grip" data-k="side:${e.a},${e.s},${e.from}"`, `${e.a ? (e.s > 0 ? 'Back' : 'Front') : e.s > 0 ? 'Right' : 'Left'} side of the box`); });
+    if (!drag) {
+      const c = S0.cell; if (!near) for (const e of sides) { if (e.from === e.to || c[e.a] !== e.at || c[1 - e.a] < e.from || c[1 - e.a] > e.to) continue; const n = [...c]; n[e.a] += e.s; if (!L.free(d, n)) continue;        // a side of one cell is pulled instead
+        const o = 21 + 15 * px; q += knob(c[0] * CELL + (e.a ? 0 : e.s * o), c[1] * CELL + (e.a ? e.s * o : 0), '+', `data-add="${L.id(n)}" data-hint="add" data-k="add:${L.id(n)}"`, 'Add this cell to the box', cellBox(n)); }
+      if (b.cells.length > 1 && !near) q += knob(c[0] * CELL + 21 - round() * 1.15 * px, c[1] * CELL - 21 + round() * 1.15 * px, '−', 'data-less="1" data-hint="less" data-k="less"', 'Take this cell away from the box', cellBox(c));
+      const far = L.order(b.cells).reduce((p, q) => q[1] > p[1] || (q[1] === p[1] && q[0] > p[0]) ? q : p); const kx = far[0] * CELL + 21 + round() * .35 * px, ky = far[1] * CELL + 21 + round() * .35 * px; labels.push([kx - 10 * px, -ky - 10 * px, 20 * px, 20 * px]); q += knob(kx, ky, '×', 'data-kill="1" data-hint="kill" data-k="kill"', 'Remove this box', path(G.outline(b.cells, .25)));
+    }
+  }
+  if (!drag || drag.kind === 'base') { q += grip(W - 21 + 11 * px, (ny - 1) * 21, 0, 'data-base="0" data-hint="base" data-k="base:0"', 'Right edge of the base', 'of-base', 40) + grip((nx - 1) * 21, H - 21 + 11 * px, 1, 'data-base="1" data-hint="base" data-k="base:1"', 'Back edge of the base', 'of-base', 40); }
+  if (limit) q += `<g id="mosttag" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[1]}</g>`;
+  if (drag?.kind === 'new') q += `<path d="${path(G.outline(drag.cells, .6))}" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="${2 * px}" pointer-events="none"/>`;
+  if (drag?.ghost) { const [x, y] = drag.ghost.at; q += `<g transform="translate(${x * CELL} ${-y * CELL})" pointer-events="none"><path d="${path(G.outline(drag.ghost.cells, .6))}" fill="rgba(216,50,60,.22)" stroke="#ef3b46" stroke-width="${2 * px}" stroke-dasharray="${5 * px} ${4 * px}"/></g>`; }
+  s.innerHTML = q; $('#planbox').classList.toggle('pulling', drag?.kind === 'base'); document.body.classList.toggle('dragging', !!drag && !['new', 'part'].includes(drag.kind));
+  const g = $('#ghost'); g.hidden = !drag?.off;                      // a box on its way off the base follows the mouse, also over the 3D picture
+  if (drag?.off) { const [a, b] = G.range(drag.cells, 0), [c, e] = G.range(drag.cells, 1), w = (b - a + 1) * CELL, h = (e - c + 1) * CELL; g.style.left = `${drag.off[0]}px`; g.style.top = `${drag.off[1]}px`; g.innerHTML = `<svg width="${w / px}" height="${h / px}" viewBox="${a * CELL - 21} ${-e * CELL - 21} ${w} ${h}"><path d="${path(G.outline(drag.cells, .6))}" fill="rgba(179,20,31,.35)" stroke="#ef3b46" stroke-width="${2 * px}" stroke-dasharray="${5 * px} ${4 * px}"/></svg>Remove`; }
+  if (had) s.querySelector(`[data-k="${had}"]`)?.focus({ preventScroll: true });
+  hint();
+}
+const lostText = ({ gone, cut }) => [gone && `${gone} box${gone > 1 ? 'es' : ''} removed`, cut && `${cut} box${cut > 1 ? 'es' : ''} made smaller`].filter(Boolean).join(', ');
+function resize(a, n) {
+  const r = L.resized(d, a, n), t = lostText(r), was = L.parts(d).n; change(r.design); const now = L.parts(d).n;
+  if (t) tell(`The base is smaller: ${t}.`); else if (n > L.MOST) tell(`${L.MOST} cells are the most, ${L.MOST * CELL / 1000} m.`, false); else if (now > 1 && now !== was && !d.split && d.plate !== 'none') tell(`The base prints in ${now} parts now; the red outline is the most for one. <b>Base parts</b>, above, cuts it your way.`, false);
+}
+function moveBox(dx, dy) { const boxes = L.place(d, sel.box, dx, dy); if (boxes) change({ ...d, boxes }, { box: sel.box, cell: [sel.cell[0] + dx, sel.cell[1] + dy] }); return !!boxes; }
+/* The parts of the base: a cut moved with the arrow keys, or taken out */
+const sizes = l => l.map(p => `${p[2]} × ${p[3]}`), tooMuch = () => `The ${P().name} prints up to ${L.largest(d).join(' × ')} cells in one piece.`;
+function moveCut(s, k) { const r = L.slide(d, s, k); if (r.done) { change(r.design); const q = L.parts(d).seams.find(q => q.a === s.a && q.at === s.at + r.done && q.from <= s.from && q.to > s.from); if (q) $('#plan').querySelector(`[data-k="seam:${q.a},${q.at},${q.from}"]`)?.focus(); } else tell(r.stop === 'large' ? tooMuch() : 'The part behind the line is one cell already. Click the line to remove it.', false); }
+function removeCut(s) {
+  const r = L.unite(d, s); if (r.design) { change(r.design); tell(r.large ? `Line removed where it can be. ${tooMuch()}` : 'Line removed: one part less.'); }
+  else tell(r.large ? `The line has to stay: ${r.large.join(' × ')} is too large. ${tooMuch()}` : 'These parts make no rectangle together. Draw a new part over them.', false);
+}
+function setMode(m) { mode = m; said = null; showMost = false; show(); }
+function removeBox() { const n = sel.box; change({ ...d, boxes: d.boxes.filter((_, i) => i !== n) }, { box: Math.max(0, n - 1), cell: null }); tell(`Box ${n + 1} removed.`); }
+function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near = L.pairs(box().cells).filter(p => p.some(c => L.same(c, sel.cell))).map(p => p.find(c => !L.same(c, sel.cell)))[0], boxes = [...d.boxes.slice(0, n), ...left, ...d.boxes.slice(n + 1)]; change({ ...d, boxes }, { box: n + left.findIndex(b => L.has(b.cells, near)), cell: near }); tell(left.length > 1 ? `One cell taken away: now ${left.length} boxes.` : 'One cell taken away.'); }
+{
+  const s = $('#plan'), cellOf = t => t.split(',').map(Number), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), at = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x / CELL, -p.y / CELL]; };
+  const setSide = (e, k) => { const r = L.pull(d, sel.box, e, k), boxes = d.boxes.map((b, i) => i === sel.box ? r.box : b); return { next: { ...d, boxes }, sel: { box: sel.box, cell: L.has(r.box.cells, sel.cell) ? sel.cell : L.order(r.box.cells)[0] }, done: r.done, box: r.box }; };
+  const pullSide = (e, k) => { const r = setSide(e, k); if (r.done) change(r.next, r.sel); else show(); };
+  const pane = $('#pane'), cellIn = (e, kind) => { const one = e.target.closest(`[data-${kind}]`); if (one) return cellOf(one.dataset[kind]); if (!e.target.closest(`[data-many=${kind}]`)) return null; const c = at(e).map(Math.round); return c.every((v, a) => v >= 0 && v < d.base[a]) && (kind === 'cut' || L.free(d, c)) ? c : null; };          // the cell under the mouse; among many cells from its place
+  const make = cells => change({ ...d, boxes: [...d.boxes, { cells, units: box()?.units ?? 15, open: [], fill: {} }] }, { box: d.boxes.length, cell: L.order(cells)[0] });
+  const act = t => {                                                // what a click or Enter does
+    const w = t.closest('[data-wall]'), a = t.closest('[data-add]'), e = t.closest('[data-side]'), c = t.closest('[data-cell]'), f = t.closest('[data-free]');
+    if (w) { const [p, q] = w.dataset.wall.split('|').map(cellOf); setBox(L.flip(box(), p, q)); }
+    else if (a) setBox(L.grow(box(), cellOf(a.dataset.add)), cellOf(a.dataset.add));
+    else if (t.closest('[data-less]')) takeCell(); else if (t.closest('[data-kill]')) removeBox();
+    else if (e) pullSide(L.edges(box())[e.dataset.side], 1);
+    else if (c) { sel = { box: +c.dataset.box, cell: cellOf(c.dataset.cell) }; said = null; show(); }
+    else if (f) make([cellOf(f.dataset.free)]); else return false; return true;
+  };
+  s.addEventListener('pointerdown', e => {
+    if (e.button || e.target.closest('[data-wall],[data-add]')) return; if (settle()) { e.preventDefault(); return; }          // a number just typed counts first
+    const t = e.target.closest('[data-less],[data-kill]'), f = cellIn(e, 'free'), c = e.target.closest('[data-cell]'), g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'), m = e.target.closest('[data-seam]'), u = cellIn(e, 'cut'); showMost = false; if (!t && !f && !c && !g && !b && !m && !u) return; e.preventDefault(); s.setPointerCapture(e.pointerId); said = null;
+    drag = { from: [e.clientX, e.clientY], unit, rolled: [pane.scrollLeft, pane.scrollTop] }; held = null;
+    if (t) Object.assign(drag, { kind: 'move', grab: at(e), tap: t.dataset.less ? takeCell : removeBox }); else if (f) Object.assign(drag, { kind: 'new', cells: [f], say: '1 × 1 cell' }); else if (g) Object.assign(drag, { kind: 'side', edge: L.edges(box())[g.dataset.side], k: 0 }); else if (b) Object.assign(drag, { kind: 'base', a: +b.dataset.base, n: d.base[b.dataset.base] });
+    else if (m) Object.assign(drag, { kind: 'seam', seam: L.parts(d).seams[m.dataset.seam], k: 0, say: mode === 'base' ? HINT.cutline : HINT.seam }); else if (u) { spot1 = u; Object.assign(drag, { kind: 'part', first: spot1, say: HINT.cutcell }); }
+    else { sel = { box: +c.dataset.box, cell: cellOf(c.dataset.cell) }; Object.assign(drag, { kind: 'move', grab: at(e) }); }
+    drag.start = drag.cells?.[0]; if (drag.kind !== 'new') show(); else drawPlan();
+  });
+  /* Zoomed in: the plan rolls on while something is dragged to its edge */
+  let held = null, rolling = 0; const zoomed = () => zoom > 1;
+  const roll = () => {
+    rolling = 0; if (!drag || !held || !zoomed()) return; const r = pane.getBoundingClientRect(), go = (v, a, b) => v < a + 24 && v > a - 40 ? -7 : v > b - 24 && v < b + 40 ? 7 : 0, was = [pane.scrollLeft, pane.scrollTop];
+    pane.scrollBy(go(held.clientX, r.left, r.right), go(held.clientY, r.top, r.bottom)); if (pane.scrollLeft !== was[0] || pane.scrollTop !== was[1]) follow(held); rolling = requestAnimationFrame(roll);
+  };
+  const lit = e => {                                                 // nothing held: the cell under the mouse among many, and the red outline around the part it belongs to
+    const m = e.target.closest('[data-many]'), c = m ? cellIn(e, m.dataset.many) : null, o = s.querySelector('.over'); if (o) { o.setAttribute('visibility', c ? 'visible' : 'hidden'); if (c) { o.setAttribute('x', c[0] * CELL - 21); o.setAttribute('y', -c[1] * CELL - 21); } }
+    const u = m?.dataset.many === 'cut' ? c : e.target.closest('[data-cut]') ? cellIn(e, 'cut') : null, g = $('#most'); if (u && g && !L.same(u, spot1)) { spot1 = u; [g.innerHTML, $('#mosttag').innerHTML] = most(d, L.parts(d)); }
+  };
+  s.addEventListener('pointermove', e => { if (!drag) { lit(e); return; } held = e; follow(e); if (zoomed() && !rolling) rolling = requestAnimationFrame(roll); });
+  const follow = e => {
+    if (!drag) return; drag.far = Math.max(drag.far ?? 0, Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1])); const by = [(e.clientX - drag.from[0] + pane.scrollLeft - drag.rolled[0]) / drag.unit, (drag.from[1] - e.clientY - pane.scrollTop + drag.rolled[1]) / drag.unit], p = at(e), r0 = pane.getBoundingClientRect(), gone = zoomed() && (e.clientX > r0.right + 40 || e.clientX < r0.left - 40 || e.clientY > r0.bottom + 40 || e.clientY < r0.top - 40);          // in cells
+    if (drag.kind === 'move') {
+      const cells = box().cells, out = gone || p[0] < -1.1 || p[1] < -1.1 || p[0] > d.base[0] + .1 || p[1] > d.base[1] + .1, [dx, dy] = [0, 1].map(a => { const [lo, hi] = G.range(cells, a); return clamp(Math.round(by[a]), -lo, d.base[a] - 1 - hi); });
+      const key = out ? 'out' : `${dx},${dy}`; if (key === drag.key && !out) return; drag.key = key; drag.away = out; drag.off = null; drag.ghost = null; drag.next = null; drag.sel = null; drag.say = '';
+      if (out) Object.assign(drag, { next: { ...d, boxes: d.boxes.filter((_, i) => i !== sel.box) }, sel: { box: -1, cell: null }, off: [e.clientX, e.clientY], cells, say: '<b>Let go to remove the box.</b> Esc keeps it.' });
+      else if (dx || dy) { const boxes = L.place(d, sel.box, dx, dy); if (boxes) Object.assign(drag, { next: { ...d, boxes }, sel: { box: sel.box, cell: [sel.cell[0] + dx, sel.cell[1] + dy] }, say: boxes.some((b, i) => i !== sel.box && b !== d.boxes[i]) && boxes.some((b, i) => i !== sel.box && JSON.stringify(b.cells) !== JSON.stringify(d.boxes[i].cells)) ? 'The boxes change places.' : '' }); else Object.assign(drag, { ghost: { cells, at: [dx, dy] }, say: 'No room here: other boxes are in the way.' }); }
+    } else if (drag.kind === 'side') {
+      const k = Math.round(by[drag.edge.a] * drag.edge.s); if (k === drag.k) return; drag.k = k; const r = setSide(drag.edge, k), size = [0, 1].map(a => { const [lo, hi] = G.range(r.box.cells, a); return hi - lo + 1; });
+      Object.assign(drag, { next: r.next, sel: r.sel, say: `${size.join(' × ')} cells, ${size.map(v => v * CELL).join(' × ')} mm${L.tooBig(d, r.box.cells) ? `. <b class="warn">Too large for the ${P().name}.</b>` : ''}` });
+    } else if (drag.kind === 'base') {
+      const n = clamp(drag.n + Math.round(by[drag.a]), 1, L.MOST); if (n === (drag.now ?? drag.n)) return; drag.now = n; const r = L.resized(d, drag.a, n), t = lostText(r); Object.assign(drag, { next: r.design, sel: r.design.boxes.length === d.boxes.length ? sel : { box: -1, cell: null }, say: `Base ${r.design.base.join(' × ')}, ${r.design.base.map(v => v * CELL).join(' × ')} mm${t ? `. <b>${t}.</b>` : ''}` }); steppers(r.design);
+    } else if (drag.kind === 'seam') {
+      const { seam } = drag, k = Math.round(by[seam.a]); if (k === drag.k) return; drag.k = k; const r = L.slide(d, seam, k), part = L.parts(r.design), l = part.seams.find(s => s.a === seam.a && s.at === seam.at + r.done && s.from <= seam.from && s.to >= seam.to), both = l ? [...new Set(sizes([...l.lo, ...l.hi].map(i => part.list[i])))].slice(0, 4).join(', ') : '';
+      Object.assign(drag, { next: r.done ? r.design : null, rect: r.grown, back: seam.a ? [false, k < 0] : [k < 0, false], say: `${both} cells.${r.done === k ? '' : r.stop === 'large' ? ` <b>${tooMuch()}</b>` : ' That is the last cell.'}` }); if (r.done) spot1 = [r.grown[0], r.grown[1]];
+    } else if (drag.kind === 'part') {
+      const c = [0, 1].map(a => clamp(Math.round(p[a]), 0, d.base[a] - 1)), key = c.join(); if (key === drag.key) return; drag.key = key; const r = L.reach(d, drag.first, c), [, , w, h] = r.rect;
+      if (L.same(c, drag.first)) Object.assign(drag, { next: null, rect: null, say: HINT.cutcell }); else Object.assign(drag, { next: L.carve(d, r.rect), rect: r.rect, back: [0, 1].map(a => c[a] < drag.first[a]), say: `${w} × ${h} cells, ${w * CELL} × ${h * CELL} mm.${r.full ? ` <b>${tooMuch()}</b>` : ''}` });
+    } else {
+      const [a, b] = drag.start, x = clamp(Math.round(p[0]), 0, d.base[0] - 1), y = clamp(Math.round(p[1]), 0, d.base[1] - 1), cells = []; for (let i = Math.min(a, x); i <= Math.max(a, x); i++) for (let j = Math.min(b, y); j <= Math.max(b, y); j++) cells.push([i, j]);
+      if (cells.length === drag.cells.length || !cells.every(q => L.free(d, q))) return; drag.cells = cells; drag.say = `${Math.abs(x - a) + 1} × ${Math.abs(y - b) + 1} cells, ${(Math.abs(x - a) + 1) * CELL} × ${(Math.abs(y - b) + 1) * CELL} mm${L.tooBig(d, cells) ? `. <b class="warn">Too large for the ${P().name}.</b>` : ''}`;
+    }
+    drawPlan();
+  };
+  /* Larger and smaller plan: what is in the middle, or under the mouse, stays there */
+  const setZoom = (z, p) => { if (drag) return; const [x, y] = p ?? [pane.clientWidth / 2, pane.clientHeight / 2], was = unit, at = [pane.scrollLeft + x, pane.scrollTop + y]; zoom = z; drawPlan(); const k = unit / was; if (!p && (mode === 'base' ? d.plate !== 'none' : box())) return reveal(true); pane.scrollLeft = at[0] * k - x; pane.scrollTop = at[1] * k - y; };
+  /* The chosen box, or the part last touched, to the middle of the plan: always, or only when it is out of sight */
+  reveal = always => {
+    if (zoom <= 1) return; const cells = mode === 'base' ? [L.parts(d).list[Math.max(0, L.parts(d).of(spot1.map((v, a) => Math.min(v, d.base[a] - 1))))]].flatMap(([x, y, w, h]) => [[x, y], [x + w - 1, y + h - 1]]) : box()?.cells; if (!cells) return;
+    const [x0, x1] = G.range(cells, 0), [y0, y1] = G.range(cells, 1), X = (x0 + x1 + 1) / 2 * unit, Y = (d.base[1] - (y0 + y1 + 1) / 2) * unit + TOP, w = pane.clientWidth, h = pane.clientHeight, out = X < pane.scrollLeft + unit / 2 || X > pane.scrollLeft + w - unit / 2 || Y < pane.scrollTop + unit / 2 || Y > pane.scrollTop + h - unit / 2;
+    if (always || out) { pane.scrollLeft = X - w / 2; pane.scrollTop = Y - h / 2; }
+  };
+  $('#zoomin').onclick = () => setZoom(zoom * 1.7); $('#zoomout').onclick = () => setZoom(zoom / 1.7 < 1.2 ? 1 : zoom / 1.7);
+  pane.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || $('#zoom').hidden) return; e.preventDefault(); const r = pane.getBoundingClientRect(); setZoom(Math.max(1, zoom * Math.exp(-e.deltaY * .01)), [e.clientX - r.left, e.clientY - r.top]); }, { passive: false });
+  const end = ok => {
+    const q = drag; drag = null; if (!q) return; if (!ok) { show(); return; }
+    if (q.tap && (q.far ?? 0) <= 4) q.tap(); else if (q.kind === 'seam') { if (q.next) change(q.next); else if ((q.far ?? 0) > 4) show(); else if (mode === 'base') removeCut(q.seam); else setMode('base'); } else if (q.kind === 'new') make(q.cells); else if (q.away) removeBox(); else if (q.kind === 'base') resize(q.a, q.now ?? q.n); else if (q.kind === 'side' && !q.k && !q.next) pullSide(q.edge, 1); else if (q.next) change(q.next, q.sel); else show();
+  };
+  s.addEventListener('pointerup', () => end(true)); s.addEventListener('pointercancel', () => end(false)); addEventListener('keydown', e => { if (e.key === 'Escape' && drag) end(false); });
+  s.addEventListener('click', e => { if (e.target.closest('[data-wall],[data-add]') || (!e.detail && e.target.closest('[data-less],[data-kill]'))) act(e.target); });          // − and × with the mouse: when the button is let go
+  s.addEventListener('pointerover', e => { if (!drag) hint(e.target.closest('[data-hint]')?.dataset.hint); });
+  s.addEventListener('pointerleave', () => { if (!drag) { hint(); s.querySelector('.over')?.setAttribute('visibility', 'hidden'); } });
+  s.addEventListener('focusin', e => { if (!drag && e.target.matches(':focus-visible')) hint(e.target.dataset.hint); });
+  s.addEventListener('keydown', e => {
+    const m = e.target.closest('[data-seam]'); if (m && ['Enter', ' ', 'Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); removeCut(L.parts(d).seams[m.dataset.seam]); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && act(e.target)) { e.preventDefault(); return; }
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'); if (!dir) return; e.preventDefault();
+    if (g) { const q = L.edges(box())[g.dataset.side]; if (dir[q.a]) pullSide(q, dir[q.a] * q.s); } else if (b) { if (dir[b.dataset.base]) resize(+b.dataset.base, d.base[b.dataset.base] + dir[b.dataset.base]); }
+    else if (m) { const q = L.parts(d).seams[m.dataset.seam]; if (dir[q.a]) moveCut(q, dir[q.a]); }
+    else if (e.target.closest('[data-cell]') && box() && moveBox(...dir)) $('#plan').querySelector(`[data-k="cell:${L.id(sel.cell)}"]`)?.focus();
+  });
+}
+
+// ---------- the pieces: calculated when they are needed, kept as long as the page is open
+const made = new Map();
+function piece(q) { let p = made.get(q.key); if (!p) { const much = q.big && q.args[0].length > 60, mesh = G.mesh(much ? G.block(q.args[0], q.kind === 'box' ? q.args[1] : 1) : G[q.kind](...q.args)); made.set(q.key, p = { mesh, zones: L.zones(q, mesh) }); } return { ...q, ...p }; }
+let list = [];
+
+// ---------- the 3D picture
+const three = new THREE.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 10, 6000), set = new THREE.Group();
+const W3 = window.organizerScenes(THREE), look = { a: -.55, b: .85, d: 1, see: false, where: 'plain', finish: {}, top: {} };          // a = turn, b = height (below 0: from underneath), d = distance
+try { const q = JSON.parse(localStorage.getItem('organizer-builder-look')); if (W3.list.some(s => s.key === q?.where)) Object.assign(look, { where: q.where, finish: q.finish || {}, top: q.top || {} }); } catch { /* storage switched off */ }
+const place = () => W3.list.find(s => s.key === look.where), finish = () => (place().finishes.find(f => f[0] === look.finish[look.where]) || place().finishes[0])?.[0], worktop = () => place().tops?.find(f => f[0] === look.top[look.where])?.[0] ?? place().top?.(finish()); Object.assign(look, place().view);
+three.setPixelRatio(Math.min(devicePixelRatio, 2)); $('#view').prepend(three.domElement); scene.add(set);
+const plain = new THREE.Group(), day = new THREE.Group(), under = new THREE.DirectionalLight(0xffffff, 0); scene.add(plain, day, under, under.target);          // two sets of lights: the plain picture, and a room with a window at the left
+plain.add(new THREE.HemisphereLight(0xffffff, 0x555555, .9)); for (const [x, y, z, k] of [[-160, -220, 420, .55], [240, 120, 260, .28]]) { const l = new THREE.DirectionalLight(0xffffff, k); l.position.set(x, y, z); plain.add(l); }
+for (const [x, y, z] of [[-620, -480, 900], [-540, -560, 960], [-700, -400, 860]]) { const l = new THREE.DirectionalLight(0xfff4e6, .56), c = l.shadow.camera; l.position.set(x, y, z); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(c, { left: -620, right: 620, top: 620, bottom: -620, near: 200, far: 2600 }); l.shadow.bias = -.0004; l.shadow.normalBias = .5; l.shadow.radius = 5; day.add(l); }
+let sunny = 1; function sun(size) { const k = Math.max(1, Math.hypot(size.w, size.d) / 900); if (k === sunny) return; for (const l of day.children) { const c = l.shadow.camera; l.position.multiplyScalar(k / sunny); Object.assign(c, { left: -620 * k, right: 620 * k, top: 620 * k, bottom: -620 * k, near: 200 * k, far: 2600 * k }); c.updateProjectionMatrix(); l.shadow.normalBias = .5 * k; } sunny = k; }          // a large base needs a larger light
+three.shadowMap.type = THREE.PCFShadowMap; three.shadowMap.autoUpdate = false;
+let room3 = null, room3key = '', touch3 = null, touch3key = '', mirror = null;
+function dress() {                                                   // the surroundings, built again only when they change
+  const real = look.where !== 'plain', floor = d.plate === 'screws' ? -MM.base.floor : 0, size = { w: d.base[0] * CELL, d: d.base[1] * CELL, h: Math.max(0, ...d.boxes.map(b => b.units * 7)), floor }, key = real ? JSON.stringify([look.where, finish(), worktop(), size]) : '';
+  if (key !== room3key) { room3key = key; if (room3) { scene.remove(room3); room3.traverse(o => { o.geometry?.dispose(); if (o.userData.own) { o.material.map.dispose(); o.material.dispose(); } }); } room3 = real ? W3.build(look.where, finish(), size, worktop()) : null; if (room3) scene.add(room3); }
+  mirror ??= W3.env(three); sun(size);
+  const cell = ([i, j], q = 0) => [i * CELL + q, j * CELL + q, CELL - 2 * q, CELL - 2 * q], none = d.plate === 'none', taken = d.boxes.flatMap(b => b.cells), open = none ? [] : Array.from({ length: d.base[0] * d.base[1] }, (_, i) => [i % d.base[0], Math.floor(i / d.base[0])]).filter(c => L.free(d, c)), full = none ? taken.map(c => cell(c)) : [[0, 0, size.w, size.d]], key2 = real ? JSON.stringify([size, full, open]) : '';
+  if (key2 !== touch3key) { touch3key = key2; if (touch3) { scene.remove(touch3); touch3.geometry.dispose(); touch3.material.map.dispose(); touch3.material.dispose(); } touch3 = real ? W3.touch(size, full, open.map(c => cell(c, 5.5))) : null; if (touch3) scene.add(touch3); }          // its shadow on the ground; light where one looks through the base
+  plain.visible = !real; day.visible = real; scene.environment = mirror; three.shadowMap.enabled = real; three.shadowMap.needsUpdate = true;
+  three.outputEncoding = real ? THREE.sRGBEncoding : THREE.LinearEncoding; three.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; three.toneMappingExposure = 1; $('#view').classList.toggle('real', real);
+}
+const mat = (color, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, flatShading: true, envMapIntensity: .3, ...more }), MAT = { base: mat(0x161618), ...Object.fromEntries([1, 2, 3, 4, 5].map(i => [`base${i}`, mat(0x161618)])), box: mat(0x161618, { roughness: .42 }), insert: mat(0xb3141f, { roughness: .7 }), line: new THREE.LineBasicMaterial({ color: 0x4a4a4c }), iline: new THREE.LineBasicMaterial({ color: 0x4a4a4c }), bline: new THREE.LineBasicMaterial({ color: 0x4a4a4c }), glass: mat(0x9a9a9a, { transparent: true, opacity: .16, depthWrite: false }) };
+const marked = m => m.stencilWrite ? m : Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });          // where a piece is seen: only there the faint line shows through, not through furniture
+const stuff = (kind, tone) => marked(look.where === 'plain' ? (kind === 'glass' ? MAT.glass : MAT[tone % 6 ? `base${tone % 6}` : kind]) : W3.mat(kind === 'glass' ? 'glass' : { insert: 'inserts', base: 'foot' }[kind] || 'plastic'));
+function paint() {                                                   // the pieces in the colours of the filaments; edges drawn on dark ones, or nothing of their shape is to be seen
+  MAT.box.color.set(BOX()); MAT.base.color.set(FOOT()); for (const [k, c] of [['box', BOX()], ['insert', INS()], ...['', 1, 2, 3, 4, 5].map(i => [`base${i}`, FOOT()])]) MAT[k].envMapIntensity = dark(c) ? 1.5 : .3;          // black shows its shape by what it mirrors
+  [.07, .12, .035, .16, .095].forEach((k, i) => MAT[`base${i + 1}`].color.set(mix(FOOT(), dark(FOOT()) ? '#ffffff' : '#000000', k))); MAT.insert.color.set(INS()); MAT.line.color.set(mix(BOX(), '#ffffff', .42)); MAT.iline.color.set(mix(INS(), '#ffffff', .3)); MAT.bline.color.set(mix(FOOT(), '#ffffff', .34)); W3.paint('plastic', BOX()); W3.paint('foot', FOOT()); W3.paint('inserts', INS());
+}
+const middle = () => [(d.base[0] - 1) * 21, (d.base[1] - 1) * 21];
+/* Where one build plate ends and the next one begins: a red line on the base (white on red plastic), faint where a box stands on it. In the view of the parts also the number of the plate */
+const RED = { on: new THREE.MeshBasicMaterial({ toneMapped: false }), through: new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: .42, depthTest: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }) }, signs = new Map();
+function sign(text, more) {
+  const k = `${text}|${more}`; let t = signs.get(k); if (t) return t; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 320; c.height = 150; g.fillStyle = 'rgba(20,20,20,.86)'; g.beginPath(); g.moveTo(24, 0); for (const [x, y, u, v] of [[320, 0, 320, 150], [320, 150, 0, 150], [0, 150, 0, 0], [0, 0, 320, 0]]) g.arcTo(x, y, u, v, 24); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '600 62px "Helvetica Neue", Arial, sans-serif'; g.fillText(text, 160, 50); g.fillStyle = '#c9c9c9'; g.font = '46px "Helvetica Neue", Arial, sans-serif'; g.fillText(more, 160, 108);
+  t = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, toneMapped: false }); signs.set(k, t); return t;
+}
+function borders(part) {
+  if (signs.size > 400) { signs.forEach(q => { q.map.dispose(); q.dispose(); }); signs.clear(); }
+  const [mx, my] = middle(), z = MM.base.height + .2, thick = 1.8 * Math.max(1, Math.hypot(...d.base) / 12); for (const [k, c] of [['on', FOOT()], ['through', BOX()]]) { const m = RED[k]; m.color.set(reddish(c) ? 0xffffff : 0xef3b46); if (look.where !== 'plain') m.color.convertSRGBToLinear(); }
+  for (const e of part.seams) { const long = (e.to - e.from) * CELL, at = (e.at - .5) * CELL, mid = ((e.from + e.to) / 2 - .5) * CELL, g = new THREE.BoxGeometry(e.a ? long : thick, e.a ? thick : long, .3).translate((e.a ? mid : at) - mx, (e.a ? at : mid) - my, z); g.userData.own = true; for (const k of ['on', 'through']) { const o = new THREE.Mesh(g, RED[k]); o.renderOrder = k === 'on' ? 3 : 6; set.add(o); } }
+  if (mode === 'base' && part.n <= 200) part.list.forEach(([x, y, n, m]) => { const no = plateOf.get(`${x},${y}`), w = Math.min(62, n * CELL * .72, m * CELL * 1.5) * Math.max(1, Math.hypot(...d.base) / 14); if (!no || part.n < 2) return; const o = new THREE.Sprite(sign(`Plate ${no}`, `${n} × ${m}`)); o.scale.set(Math.min(w, n * CELL * .9), Math.min(w, n * CELL * .9) * 150 / 320, 1); o.position.set((x + (n - 1) / 2) * CELL - mx, (y + (m - 1) / 2) * CELL - my, z + 4); o.renderOrder = 8; set.add(o); });
+}
+function draw3d() {
+  const [mx, my] = middle(), part = d.plate === 'none' ? null : L.parts(d), clear = look.see || mode === 'base'; paint(); set.children.forEach(o => { if (o.isLineLoop) { o.geometry.dispose(); o.material.dispose(); } else if (o.geometry?.userData.own && !o.isSprite) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); set.clear(); dress(); if (part && part.n > 1) borders(part);
+  for (const q of list) {
+    if (mode === 'base' && q.kind === 'insert') continue;           // the parts of the base are to be seen
+    const p = made.get(q.key); if (!p.shape) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.mesh.v, 3)); g.setIndex(new THREE.BufferAttribute(p.mesh.f, 1)); p.shape = g; }
+    if (q.kind === 'key') {                                          // all at once: from below where the bars cross, those between rows turned
+      const o = new THREE.InstancedMesh(p.shape, stuff('base', 4), q.spots.length), T = new THREE.Matrix4(), low = d.plate === 'screws' ? -MM.base.floor : 0;
+      q.spots.forEach(([i, j, up], n) => o.setMatrixAt(n, T.makeRotationZ(up ? Math.PI / 2 : 0).setPosition((i - .5) * CELL - mx, (j - .5) * CELL - my, p.mesh.at[2] + low))); set.add(o); continue;
+    }
+    for (const [i, j] of q.spots) { const o = new THREE.Mesh(p.shape, q.kind === 'box' && clear ? stuff('glass') : stuff(q.kind, q.kind === 'base' ? part.tone[part.of([i, j])] : 0)); o.castShadow = !(q.kind === 'box' && clear); o.receiveShadow = true; o.position.set(p.mesh.at[0] + i * CELL - mx, p.mesh.at[1] + j * CELL - my, p.mesh.at[2] + (q.kind === 'insert' ? MM.box.floor : 0)); o.renderOrder = q.kind === 'box' ? 2 : 1; set.add(o);
+      if (look.where === 'plain' && dark(TONE[q.kind]()) && !(q.kind === 'base' && d.base[0] * d.base[1] > 400)) { const l = new THREE.LineSegments(p.edges ??= new THREE.EdgesGeometry(p.shape, 32), MAT[{ insert: 'iline', base: 'bline' }[q.kind] || 'line']); l.position.copy(o.position); set.add(l); } }
+  }
+  const rims = d.boxes.filter(b => L.tooBig(d, b.cells)).map(b => [b, b.cells, .1, 0xef3b46]); if (box() && mode === 'boxes') rims.push([box(), box().cells, .1, L.tooBig(d, box().cells) ? 0xef3b46 : 0x9a9a9a], [box(), room().cells, G.IN, 0xffffff]);
+  for (const [b, cells, off, c] of rims) for (const l of G.outline(cells, off)) set.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(l.map(([x, y]) => new THREE.Vector3(x - mx, y - my, b.units * 7 + .4))), new THREE.LineBasicMaterial({ color: c })));
+  render();
+}
+function render() {
+  const v = $('#view'), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return; const H = Math.max(0, ...d.boxes.map(b => b.units * 7));
+  three.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const size = Math.hypot(d.base[0] * CELL, d.base[1] * CELL, H), far = look.d * size * 2.05 * Math.max(1, 1.05 / cam.aspect);
+  cam.up.set(0, 0, 1); cam.position.set(far * Math.cos(look.b) * Math.sin(look.a), -far * Math.cos(look.b) * Math.cos(look.a), H * .4 + far * Math.sin(look.b)); cam.lookAt(0, 0, H * .4);
+  cam.near = Math.max(10, far / 250); cam.far = Math.max(14000, far * 3); cam.updateProjectionMatrix(); if (touch3) touch3.visible = look.b > -.06; if (room3) { room3.visible = look.b > -.06; room3.children.forEach(o => { if (o.userData.front !== undefined) o.visible = cam.position.y < o.userData.front; }); }          // from below: only the organizer, nothing in the way
+  const back = Math.max(0, -Math.cos(look.a) * Math.cos(look.b)), low = Math.min(1, Math.max(0, -look.b * 2.5)); under.intensity = look.where === 'plain' ? .75 * low : Math.max(2.4 * low, .8 * back);          // light from the viewer, only where the lamps don't reach
+  under.position.copy(cam.position); three.render(scene, cam); turnCube();
+}
+/* Where the picture looks from: the direction [x, y, z] towards the camera */
+let flight = 0;
+function fly(to) {                                                   // turn there in a third of a second
+  const from = { a: look.a, b: look.b, d: look.d }, goal = { d: look.d, ...to }; goal.a = from.a + Math.atan2(Math.sin(goal.a - from.a), Math.cos(goal.a - from.a)); cancelAnimationFrame(flight); const t0 = performance.now(), long = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 320;
+  const go = t => { const k = Math.min(1, (t - t0) / long), e = k < 0 ? 0 : k * k * (3 - 2 * k); for (const q of 'abd') look[q] = from[q] + (goal[q] - from[q]) * e; render(); flight = k < 1 ? requestAnimationFrame(go) : 0; }; flight = requestAnimationFrame(go);
+}
+const viewFrom = ([x, y, z]) => fly({ a: x || y ? Math.atan2(x, -y) : 0, b: x || y ? Math.atan2(z, Math.hypot(x, y)) : z * 1.54, d: z < 0 ? Math.min(look.d, 1) : look.d });          // from below the surroundings are gone: closer
+const turn = (dx, dy) => { cancelAnimationFrame(flight); flight = 0; look.a -= dx * .008; look.b = Math.min(1.54, Math.max(-1.54, look.b + dy * .008)); render(); };
+const FACES = [['Front', [0, -1, 0], [1, 0, 0], [0, 0, 1]], ['Back', [0, 1, 0], [-1, 0, 0], [0, 0, 1]], ['Right', [1, 0, 0], [0, 1, 0], [0, 0, 1]], ['Left', [-1, 0, 0], [0, -1, 0], [0, 0, 1]], ['Top', [0, 0, 1], [1, 0, 0], [0, 1, 0]], ['Below', [0, 0, -1], [1, 0, 0], [0, -1, 0]]];          // name, outwards, right, up
+{
+  const c = $('#cube'), solid = document.createElement('div'); solid.className = 'solid'; c.innerHTML = '<svg viewBox="0 0 112 112" id="axes" aria-hidden="true"></svg>'; c.append(solid);
+  for (const [name, n, u, v] of FACES) {
+    const f = document.createElement('div'); f.className = 'face'; f.style.transform = `matrix3d(${[...u, 0, ...v.map(q => -q), 0, ...n, 0, ...n.map(q => q * 30), 1].join()})`;
+    for (const j of [1, 0, -1]) for (const i of [-1, 0, 1]) { const b = document.createElement('button'), to = n.map((q, k) => q + i * u[k] + j * v[k]); b.type = 'button'; b.dataset.to = to.join(); if (i || j) b.tabIndex = -1; b.setAttribute('aria-label', i || j ? `Corner of ${name}` : `View: ${name}`); f.append(b); }
+    const t = document.createElement('b'); t.textContent = name; f.append(t); solid.append(f);
+  }
+  let from = null, far = 0, hit = null; const mark = q => c.querySelectorAll('.face button').forEach(b => b.classList.toggle('on', !!q && b.dataset.to === q));
+  c.addEventListener('pointerover', e => { if (!from) mark(e.target.dataset.to); }); c.addEventListener('pointerleave', () => { if (!from) mark(null); });
+  c.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY]; far = 0; hit = e.target.dataset.to; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', e => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1]; far += Math.abs(dx) + Math.abs(dy); from = [e.clientX, e.clientY]; if (far > 4) { mark(null); turn(dx * 1.6, dy * 1.6); } });
+  c.addEventListener('pointerup', () => { from = null; if (far <= 4 && hit) viewFrom(hit.split(',').map(Number)); }); c.addEventListener('pointercancel', () => { from = null; });
+  c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.to) { e.preventDefault(); viewFrom(e.target.dataset.to.split(',').map(Number)); } });
+  $('#home').onclick = () => fly(place().view);
+}
+function turnCube() {                                                // the cube shows how the picture is turned, with the three axes at its corner
+  const [ca, sa, cb, sb] = [Math.cos(look.a), Math.sin(look.a), Math.cos(look.b), Math.sin(look.b)], R = [ca, sa, 0], U = [-sb * sa, sb * ca, cb], N = [cb * sa, -cb * ca, sb], M = [0, 1, 2].flatMap(k => [R[k], -U[k], N[k], 0]);
+  $('#cube .solid').style.transform = `matrix3d(${[...M, 0, 0, 0, 1].map(v => +v.toFixed(5)).join()})`;
+  const at = p => [56 + R[0] * p[0] + R[1] * p[1] + R[2] * p[2], 56 - U[0] * p[0] - U[1] * p[1] - U[2] * p[2]], o = [-33, -33, -33];
+  $('#axes').innerHTML = [['X', [1, 0, 0]], ['Y', [0, 1, 0]], ['Z', [0, 0, 1]]].map(([t, q]) => { const [x0, y0] = at(o), [x1, y1] = at(o.map((v, k) => v + q[k] * 70)), [x2, y2] = at(o.map((v, k) => v + q[k] * 80)); return `<path d="M${x0} ${y0}L${x1} ${y1}" stroke="#8a8a8a" stroke-width="1.5"/>${Math.hypot(x1 - x0, y1 - y0) > 9 ? `<text x="${x2}" y="${y2}">${t}</text>` : ''}`; }).join('');
+}
+function surroundings() {
+  fill('#where', W3.list.map(s => button(s.name, s.key === look.where, () => { look.where = s.key; keepLook(); surroundings(); draw3d(); fly({ ...s.view, a: s.view.a }); })));
+  const dots = (list, now, into) => list.map(([k, name, colour]) => { const b = button(name, k === now, () => { into[look.where] = k; keepLook(); surroundings(); draw3d(); }), i = document.createElement('i'); i.style.background = colour; b.prepend(i); return b; }), word = document.createElement('b'); word.textContent = 'Top';
+  fill('#finish', dots(place().finishes, finish(), look.finish)); fill('#top', place().tops ? [word, ...dots(place().tops, worktop(), look.top)] : []);
+}
+const keepLook = () => { try { localStorage.setItem('organizer-builder-look', JSON.stringify({ where: look.where, finish: look.finish, top: look.top })); } catch { /* storage switched off */ } };
+{
+  const c = three.domElement; let from = null, far = 0;
+  c.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY]; far = 0; c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing'; });
+  c.addEventListener('pointermove', e => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1]; far += Math.abs(dx) + Math.abs(dy); from = [e.clientX, e.clientY];
+    turn(dx, dy); });
+  c.addEventListener('pointerup', e => { c.style.cursor = ''; from = null; if (far > 5 || mode === 'base') return;
+    const r = c.getBoundingClientRect(), ray = new THREE.Raycaster(), [mx, my] = middle(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, cam);
+    let best = null;                                                 // the box whose top or side is hit first
+    d.boxes.forEach((b, n) => b.cells.forEach(q => { const o = [q[0] * CELL - mx, q[1] * CELL - my], hit = ray.ray.intersectBox(new THREE.Box3(new THREE.Vector3(o[0] - 21, o[1] - 21, 0), new THREE.Vector3(o[0] + 21, o[1] + 21, b.units * 7)), new THREE.Vector3()); if (hit) { const w = hit.distanceTo(cam.position); if (!best || w < best.w) best = { w, box: n, cell: q }; } }));
+    if (best) { sel = { box: best.box, cell: best.cell }; show(); } });
+  c.addEventListener('pointercancel', () => { from = null; c.style.cursor = ''; });
+  c.addEventListener('wheel', e => { e.preventDefault(); look.d = Math.min(look.where === 'plain' ? 2.2 : 4.5, Math.max(.3, look.d * Math.exp(e.deltaY * .0012))); render(); }, { passive: false });
+  new ResizeObserver(render).observe($('#view'));
+}
+
+// ---------- the controls
+const button = (text, on, go, off) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; if (on !== undefined) b.setAttribute('aria-pressed', !!on); b.disabled = !!off; b.onclick = go; return b; };
+const small = (...a) => { const b = button(...a); b.className = 'small'; return b; };
+const fill = (q, l) => $(q).replaceChildren(...l);
+const seg = (l, label) => { const s = document.createElement('div'); s.className = 'seg'; s.setAttribute('role', 'group'); s.setAttribute('aria-label', label); s.append(...l); return s; };
+function stepper(label, value, lo, hi, go) { const s = document.createElement('div'); s.className = 'step'; const a = button('−', undefined, () => go(value - 1), value <= lo), b = button('+', undefined, () => go(value + 1), value >= hi), t = document.createElement('span'); a.setAttribute('aria-label', `Fewer ${label}`.trim()); b.setAttribute('aria-label', `More ${label}`.trim()); t.textContent = `${value} ${label}`.trim(); s.append(a, t, b); return s; }
+const cellsText = c => { const s = L.shape(c); return s.replace(' x ', ' × ') + (/^\d/.test(s) ? c.length > 1 ? ' cells' : ' cell' : ''); };
+const typing = [0, 1].map(a => {
+  const what = ['wide', 'deep'][a], go = by => { const n = later?.a === a ? later.n : d.base[a]; later = null; resize(a, n + by); }, i = document.createElement('input'), t = document.createElement('span'), m = button('−', undefined, () => go(-1)), p = button('+', undefined, () => go(1)); t.textContent = what;
+  Object.assign(i, { className: 'count', type: 'number', min: 1, max: L.MOST }); i.setAttribute('aria-label', `Base ${what}, in cells`); m.setAttribute('aria-label', `Base less ${what}`); p.setAttribute('aria-label', `Base more ${what}`); i.onfocus = () => i.select(); i.onchange = () => { later = { a, n: Math.max(1, Math.round(+i.value) || d.base[a]) }; if (!pressed) typed(); };
+  $(['#widestep', '#deepstep'][a]).append(m, i, p, t); return { i, m, p };
+});
+/* A number is typed and the next thing clicked: the click first, on what is there, then the number */
+let later = null, pressed = false; const typed = () => { const q = later; later = null; if (q && q.n !== d.base[q.a]) resize(q.a, q.n); else if (q) steppers(d); };
+addEventListener('pointerdown', () => { pressed = true; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { pressed = false; setTimeout(typed); }, true);
+function settle() { const a = typing.findIndex(q => q.i === document.activeElement); if (a < 0) return false; const n = Math.max(1, Math.round(+typing[a].i.value) || d.base[a]); if (n === d.base[a]) return false; resize(a, n); typing[a].i.blur(); return true; }
+const views = [['boxes', 'Boxes', 'Lay out the boxes'], ['base', 'Base parts', 'Cut the base into parts yourself']].map(([k, t, say]) => { const b = button(t, false, () => setMode(k)); b.title = say; $('#mode').append(b); return [k, b]; });
+function steppers(q) {
+  const [nx, ny] = q.base; typing.forEach(({ i, m, p }, a) => { i.value = q.base[a]; m.disabled = q.base[a] <= 1; p.disabled = q.base[a] >= L.MOST; });
+  $('#basesize').textContent = nx > 23 || ny > 23 ? `${n1(nx * 4.2)} × ${n1(ny * 4.2)} cm` : `${nx * CELL} × ${ny * CELL} mm`;
+}
+function newSpec(type) { const s = room().spec || {}, n = [0, 1].map(a => { const [p, q] = G.range(room().cells, a); return q - p + 1; }); return { up: 0, turn: false, cols: 2 * n[0], rows: 2 * n[1], pliers: 130, grooves: 0, ...s, type }; }
+function icon(t) {
+  const cells = t.kind === 'saddle' ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]], k = t.kind === 'saddle' ? 2 : 1, o = (k - 1) * 21;
+  return `<svg viewBox="${-21 * k + o} ${-21 * k - o} ${42 * k} ${42 * k}" aria-hidden="true"><path d="${path(G.outline(cells, 1.2))}" fill="${dark(INS()) ? '#a6a6a6' : '#141414'}" stroke="#5c5c5c" stroke-width="${.9 * k}"/>${inside(cells, { type: t.key, cols: 2, rows: 3, pliers: 130 }, bright(INS(), .18))}</svg>`;
+}
+const n1 = v => (Math.round(v * 10) / 10).toString();
+function explain(cells, spec, units) {                               // what this insert is, in one or two lines
+  const Y = G.layout(cells, spec), t = TYPE[spec.type];
+  if (Y.ridges) return Y.grooves ? `A place for each of ${Y.pliers} pliers, ${Math.round(Y.pitch)} mm wide${Y.ridges.length > 1 ? `, on ${Y.ridges.length} ridges` : ''}.` : `Room for about ${Y.pliers} pliers, hung over ${Y.ridges.length > 1 ? `${Y.ridges.length} ridges` : 'a ridge'}.`;
+  if (t.kind === 'half') return `${Y.slots} slots, ${n1(Y.size[0])} mm wide, and ${Y.lanes} lanes, ${n1(Y.size[1])} and ${n1(Y.size[2])} mm wide. For ${t.use}.`;
+  if (Y.lanes) return `${Y.lanes} lanes, ${n1(Y.size[0])} mm wide. For ${t.kind === 'own' ? 'flat things' : t.use}.`;
+  const s = n1(Y.size[0]) === n1(Y.size[1]) ? `${n1(Y.size[0])} mm wide` : `${n1(Y.size[0])} × ${n1(Y.size[1])} mm`, lines = run => Y.walls.filter(w => w.run === run).length + 1;
+  if (Y.slots === 1) return `One open tray, ${s.replace(' wide', '')}.`;
+  if (t.kind === 'own') return `${Y.slots ? `${Y.slots} fields` : 'Fields'}, ${s}.`;
+  return `${cells.length === 1 ? `${Y.slots} slots` : Y.slots ? `${lines(1)} × ${lines(0)} in this space, ${Y.slots} slots` : `${t.name.replace(' grid', '')} in every cell`}, ${s}. For ${t.use}.`;
+}
+const inputs = q => [...q.querySelectorAll('button,input,select')];
+function show() {
+  const on = document.activeElement, home = on?.closest('[id]'), nth = home && home !== on ? inputs(home).indexOf(on) : -1;
+  if (d.plate === 'none') mode = 'boxes'; list = L.pieces(d).map(piece); if (made.size > 600) { const now = new Set(list.map(q => q.key)); for (const [k, p] of made) if (!now.has(k)) { p.shape?.dispose(); p.edges?.dispose(); made.delete(k); } } const plates = L.plates(todo(), P()); numbered(plates); drawPlan(); $('#see').hidden = mode === 'base';
+  for (const [k, b] of views) { b.setAttribute('aria-pressed', mode === k); b.disabled = k === 'base' && d.plate === 'none'; } $('#undo').disabled = !past.length; $('#redo').disabled = !ahead.length;
+  const [nx, ny] = d.base, times = l => l.join(' × '), big = d.boxes.map((b, i) => L.tooBig(d, b.cells) ? i + 1 : 0).filter(Boolean); steppers(d);
+  printing(); $('#printersay').textContent = `One piece: up to ${times(L.largest(d))} cells${L.limits(d).length > 1 ? ', either way round' : ''}.`;
+  if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = ` ${big.length > 1 ? `Boxes ${big.slice(0, -1).join(', ')} and ${big.at(-1)} are` : `Box ${big[0]} is`} too large, marked red: make ${big.length > 1 ? 'them' : 'it'} smaller or choose another printer.`; $('#printersay').append(w); }
+  fill('#plate', [['screws', 'For screws'], ['plain', 'Plain'], ['none', 'None']].map(([k, t]) => button(t, d.plate === k, () => change({ ...d, plate: k }))));
+  const part = L.parts(d), n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), some = (k, w) => k ? `${k} ${w}${k > 1 ? (w === 'box' ? 'es' : 's') : ''}` : '', kinds = [...sizes(part.list).reduce((m, t) => m.set(t, (m.get(t) || 0) + 1), new Map())], what = kinds.length === 1 ? `${part.n} parts of ${kinds[0][0]} cells` : kinds.length > 5 ? `${part.n} parts, sizes and changes under Base parts, above` : `${part.n} parts: ${kinds.map(([t, n]) => n > 1 ? `${n} of ${t}` : t).join(', ')}`;
+  $('#basefil').hidden = d.plate === 'none'; $('#platesay').textContent = d.plate === 'none' ? 'You have a Gridfinity base already, or the boxes stand on their own.' : part.n > 1 ? `${what}${d.split || kinds.length > 5 ? '' : ', to change under Base parts, above'}. ${part.keys.length ? `${some(part.keys.length, 'key')}, pushed in from below, ${part.keys.length > 1 ? 'hold' : 'holds'} them together.` : ''}${part.loose ? ` ${part.keys.length ? 'Along a single cell there is no room for a key: put a box across that line.' : 'No room for a key along a single cell: put a box across the line, it holds them together.'}` : ''}` : d.plate === 'plain' ? 'One light frame. Boxes stand in it and lift out.' : 'One piece. Boxes stand in it; M3 × 6 screws hold them.';
+  const b = mode === 'base' ? null : box(); $('#nobox').hidden = !!b; $('#hasbox').hidden = !b; if (!b) nothing(part);
+  if (b) {
+    const r = room(), spec = r.spec, many = L.rooms(b), kind = spec && TYPE[spec.type].kind;
+    $('#boxname').textContent = `Box ${sel.box + 1}: ${cellsText(b.cells)}`;
+    fill('#units', [5, 10, 15].map(u => button(`${u} · ${u * 7} mm`, u === b.units, () => setBox({ ...b, units: u }))));
+    const w = L.walls(b), t = document.createElement('span'); t.textContent = 'Walls inside';
+    fill('#wallopts', w.length ? [t, seg([button('All', w.every(q => !q.open), () => setBox(L.allWalls(b, true))), button('None', w.every(q => q.open), () => setBox(L.allWalls(b, false)))], 'Walls inside the box')] : []);
+    const [a0, a1] = G.range(r.cells, 0), [c0, c1] = G.range(r.cells, 1), mm = n => n1(n * CELL - 2 * G.IN);
+    $('#spacename').textContent = `${many.length > 1 ? 'Chosen space' : 'Inside'}: ${cellsText(r.cells)}, ${mm(a1 - a0 + 1)} × ${mm(c1 - c0 + 1)} mm`;
+    const none = button('', !spec, () => setSpec(null)); none.className = 'tile'; none.innerHTML = `<svg viewBox="-21 -21 42 42" aria-hidden="true"><path d="${path(G.outline([[0, 0]], 1.2))}" fill="#141414" stroke="#5c5c5c" stroke-width=".9"/></svg>Nothing`;
+    fill('#tiles', [...D.types.map(q => { const ok = G.fits(r.cells, q.key), e = button('', spec?.type === q.key, () => setSpec(newSpec(q.key)), !ok); e.className = 'tile'; e.dataset.type = q.key; e.title = ok ? `For ${q.use}` : q.kind === 'saddle' ? 'Needs a straight space of at least two cells: take a wall out' : 'Only for straight spaces'; e.innerHTML = icon(q) + q.name; return e; }), none]);
+    const wide = r.cells.length > 1; $('#use').textContent = spec ? explain(r.cells, spec, b.units) : `Choose what goes in here, or leave it empty.${wide ? '' : ' Pliers need a space of two cells.'}`;
+    const set = more => setSpec({ ...spec, ...more }), opts = [];
+    if (kind === 'own') opts.push(stepper('across', spec.cols, 1, 12, v => set({ cols: v })), stepper('deep', spec.rows, 1, 12, v => set({ rows: v })));
+    if (kind === 'saddle') {
+      const Y = G.layout(r.cells, spec), k = Y.ridges.length, line = document.createElement('div'); line.className = 'line'; line.append(seg([button('Plain', !Y.grooves, () => set({ grooves: 0 })), button('Places', !!Y.grooves, () => set({ grooves: Y.most }))], 'Kind of ridge'), ...(Y.grooves ? [stepper('pliers', Y.pliers, k, Y.most * k, v => set({ grooves: Y.grooves + Math.sign(v - Y.pliers) }))] : [])); opts.push(line);
+      const s = document.createElement('span'); s.textContent = 'Pliers up to'; opts.push(s, seg(MM.saddle.pliers.map(v => button(`${v} mm`, spec.pliers === v, () => set({ pliers: v }))), 'Length of the pliers')); }
+    if (kind === 'lanes' || kind === 'half' || (kind === 'saddle' && G.layout(r.cells, spec).canTurn)) opts.push(small('Turn', undefined, () => set({ turn: !spec.turn })));
+    fill('#opts', opts);
+    $('#deepsec').hidden = !spec || kind === 'saddle';
+    if (spec && kind !== 'saddle') {
+      const up = G.raised(b.units, spec), deep = u => Math.round((b.units - u) * 7 - MM.box.floor - G.floorOf(room().cells, { ...spec, up: u }));
+      fill('#deep', [0, 5, 10].filter(u => u < b.units).map(u => button(`${u ? b.units - u : 'Full'} · ${deep(u)} mm`, u === up, () => set({ up: u }))));
+      $('#deepsay').textContent = up ? `Tools stand ${up * 7} mm higher, on a closed block. For shorter tools.` : 'Tools stand on the floor of the box.';
+    }
+    const can = many.filter(q => spec && q !== many.find(x => L.has(x.cells, sel.cell)) && G.fits(q.cells, spec.type)); $('#samesec').hidden = !can.length;
+    $('#same').textContent = `Same in all ${many.length} spaces of this box`; $('#same').onclick = () => setSpec(spec, [...r.cells, ...can.flatMap(q => q.cells)]);
+    $('#copy').disabled = !spot(b); $('#copy').title = spot(b) ? 'The same box once more' : 'No free place of this shape on the base';
+  }
+  const say = [n('base') ? `base ${nx} × ${ny}` : '', some(n('key'), 'key'), some(n('box'), 'box'), some(n('insert'), 'insert')].filter(Boolean).join(', '); $('#sum').textContent = say ? say[0].toUpperCase() + say.slice(1) : 'Nothing yet'; $('#sumsay').textContent = plates.length ? `Chosen to print: ${total(plates)}` : list.length ? 'Nothing chosen to print' : 'Make a box or choose a base plate';
+  if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = `${plates.length ? ' · ' : ''}${big.length} box${big.length > 1 ? 'es' : ''} too large for the ${P().name}`; $('#sumsay').append(w); }
+  $('#print').disabled = !list.length; if ($('#dialog').open) drawDialog(); if (nth >= 0 && !on.isConnected) inputs(home)[nth]?.focus({ preventScroll: true });          // what was used last is made anew: the keyboard stays there
+  const now = `${mode} ${sel.box} ${sel.cell}`; if (now !== seen3 && !drag) { seen3 = now; if (mode === 'boxes') reveal(); } shades(); keep(); draw3d();
+}
+const shades = () => document.querySelectorAll('aside').forEach(a => a.classList.toggle('more', a.scrollHeight - a.scrollTop - a.clientHeight > 12)); document.querySelectorAll('aside').forEach(a => a.addEventListener('scroll', shades, { passive: true })); addEventListener('resize', () => { drawPlan(); shades(); });
+/* Which part of the base lies on which plate */
+function numbered(plates) { plateOf = new Map(plates.flatMap((p, i) => (p.spots || []).map(s => [s.join(), i + 1]))); }
+/* The right side without a box: what to do, or the parts of the base with their plates */
+function nothing(part) {
+  const cutting = mode === 'base', more = part.list.length - 14; $('#notitle').textContent = !cutting ? 'No box chosen' : part.n > 1 ? `Base in ${part.n} parts` : 'Base in one part';
+  $('#notext').textContent = !cutting ? 'Click a free cell on the base, or drag over several, to make a box.' : part.n > 1 ? `${reddish(FOOT()) ? 'White' : 'Red'} lines in the picture: here one part ends and the next begins. Small parts may share a build plate.` : 'It fits the printer in one piece. Boxes are made in the view Boxes.';
+  fill('#partlist', !cutting || part.n < 2 ? [] : [...[...part.list].sort((p, q) => (plateOf.get(`${p[0]},${p[1]}`) ?? 1e6) - (plateOf.get(`${q[0]},${q[1]}`) ?? 1e6)).slice(0, more > 1 ? 14 : 15).map(([x, y, n, m]) => { const li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'), u = document.createElement('span'), no = plateOf.get(`${x},${y}`); b.textContent = no ? `Plate ${no}` : 'Not chosen'; t.textContent = `${n} × ${m}`; u.textContent = `${n * CELL} × ${m * CELL} mm`; li.append(b, t, u); return li; }), ...(more > 1 ? [Object.assign(document.createElement('li'), { className: 'more', textContent: `and ${more} more` })] : [])]);
+  const t = document.createElement('p'); t.className = 'say'; t.textContent = `The key is new and not printed yet. Try it first: two parts of 2 × 2 cells and one key.`; fill('#partopts', cutting && part.keys.length ? [t, small('Save the small test', undefined, trial)] : []);
+}
+// ---------- printer, nozzle, filaments, colours; own printers and filaments are kept in this browser, and in the design that uses them
+const mine = { printers: [], fils: [], nozzle: {} }, SHELF = 'organizer-builder-own'; try { const q = JSON.parse(localStorage.getItem(SHELF)); mine.printers = (q?.printers || []).map(L.ownPrinter).filter(Boolean); mine.fils = (q?.fils || []).map(L.ownFil).filter(Boolean); Object.assign(mine.nozzle, q?.nozzle); } catch { /* storage switched off */ }
+const store = () => { try { localStorage.setItem(SHELF, JSON.stringify(mine)); } catch { /* storage switched off */ } }, bare = ({ c, same, ...f }) => f, alike = (a, b) => a.name === b.name;
+function usePrinter(printer, nozzle = mine.nozzle[L.isOwn(printer) ? printer.name : printer]) {
+  const next = L.printing({ ...d, printer, nozzle }), lost = next.fil.map((f, i) => f.k === d.fil[i].k || d.fil[i].same ? null : d.fil[i].k === 'own' ? d.fil[i].name : D.fils[d.fil[i].k].short).filter(Boolean); change({ ...d, ...next }, undefined, true);          // how much this printer prints in one piece is shown until the next step
+ 
+  const more = d.split ? L.parts(d).more : 0, news = [lost.length && `The ${P().name} can't print ${[...new Set(lost)].join(' and ')}: PETG instead.`, more && `${more} part${more > 1 ? 's' : ''} of the base ${more > 1 ? 'were' : 'was'} too large: cut again.`].filter(Boolean); if (news.length) tell(news.join(' '));
+}
+const setFil = (i, f) => { const next = { ...d, fil: d.fil.map((q, k) => k === i ? f : q) }; change({ ...next, ...L.printing(next) }); }, useFil = (i, f) => setFil(i, { ...f, c: d.fil[i].c });          // the base follows the boxes, unless it has its own
+function printing() {
+  const option = (v, t, on, off) => { const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = !!on; o.disabled = !!off; return o; }, group = (t, l) => { const g = document.createElement('optgroup'); g.label = t; g.append(...l); return g; };
+  const ownP = L.isOwn(d.printer), listed = (l, now) => now && !l.some(q => alike(q, now)) ? [...l, now] : l, ps = listed(mine.printers, ownP ? d.printer : null), nozzles = D.nozzles;
+  fill('#printer', [group('Bambu Lab', Object.entries(D.printers).map(([k, p]) => option(k, p.name, d.printer === k))), ...(ps.length ? [group('Own printers', ps.map((p, i) => option(`own:${i}`, p.name, ownP && alike(p, d.printer))))] : []), option('add', 'Add another brand…')]);
+  $('#printer').onchange = e => { const v = e.target.value; if (v === 'add') { printing(); ask('printer'); } else usePrinter(v.startsWith('own:') ? ps[+v.slice(4)] : v); };
+  $('#editprinter').hidden = !ownP; $('#editprinter').onclick = () => ask('printer', d.printer);
+  fill('#nozzle', nozzles.map(n => { const b = button(String(n), d.nozzle === n, () => { mine.nozzle[ownP ? d.printer.name : d.printer] = n; store(); change({ ...d, nozzle: n }); }); b.title = `${n} mm nozzle: pieces from both nozzles fit each other`; return b; }));
+  d.fil.forEach((f, i) => {
+    const own = f.k === 'own' && !f.same, fs = listed(mine.fils, own ? bare(f) : null), sel = $(`#fil${i}`), no = q => L.lacks(d.printer, q);
+    fill(`#fil${i}`, [...(i === 2 ? [option('same', 'Same as the boxes', f.same)] : []), ...Object.entries(D.fils).map(([k, q]) => option(k, q.name + (no({ k }) ? ' (closed printers only)' : ''), !f.same && f.k === k, no({ k }))), ...(fs.length ? [group('Own filaments', fs.map((q, n) => option(`own:${n}`, q.name, own && alike(q, f), no(q))))] : []), option('add', 'Add a filament…')]);
+    sel.onchange = () => { const v = sel.value; if (v === 'add') { printing(); ask('filament', null, i); } else if (v === 'same') setFil(i, { same: true }); else useFil(i, v.startsWith('own:') ? fs[+v.slice(4)] : { k: v }); };
+    $(`#editfil${i}`).hidden = !own; $(`#editfil${i}`).onclick = () => ask('filament', bare(f), i); const dot = $(`#dot${i}`); dot.style.background = f.c; dot.title = D.colours.find(q => q[1] === f.c)?.[0] ?? f.c; dot.onclick = () => colours(i);
+  });
+}
+/* The colours of one filament, next to its dot */
+let popped = -1;
+function colours(i) {
+  const pop = $('#pop'), dot = $(`#dot${i}`), shut = popped === i; closeColours(); if (shut) return; popped = i; dot.setAttribute('aria-expanded', true);
+  const pick = c => setFil(i, { ...bare(d.fil[i]), c });
+  const own = document.createElement('label'), input = document.createElement('input'); input.type = 'color'; input.value = d.fil[i].c; own.append(input, 'Own colour'); input.onchange = () => { pick(input.value.toLowerCase()); closeColours(); };
+  pop.replaceChildren(...D.colours.map(([t, c]) => { const b = button('', d.fil[i].c === c, () => { pick(c); closeColours(); dot.focus(); }), e = document.createElement('i'); e.style.background = c; b.append(e, t); return b; }), own); pop.setAttribute('aria-label', ['Colour of the boxes', 'Colour of the inserts', 'Colour of the base'][i]); pop.hidden = false;
+  const r = dot.getBoundingClientRect(), h = pop.offsetHeight; pop.style.left = `${Math.max(8, r.left - 4)}px`; pop.style.top = `${r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - 8 - h)}px`; pop.querySelector('[aria-pressed=true]')?.focus();
+}
+function closeColours() { if (popped < 0) return; $(`#dot${popped}`).setAttribute('aria-expanded', false); popped = -1; $('#pop').hidden = true; }
+addEventListener('pointerdown', e => { if (popped >= 0 && !e.target.closest('#pop,.dot')) closeColours(); }); addEventListener('keydown', e => { if (e.key === 'Escape' && popped >= 0) { const i = popped; closeColours(); $(`#dot${i}`).focus(); } }); addEventListener('resize', closeColours);
+/* A printer or filament of one's own: made, changed and removed in the same window */
+function ask(what, old, i) {
+  const pr = what === 'printer', l = pr ? mine.printers : mine.fils, rows = pr ? [['name', 'Name', old?.name ?? '', 'text', 'Prusa MK4S'], ['w', 'Bed, wide (mm)', old?.w ?? '', 'number', '250'], ['d', 'Bed, deep (mm)', old?.d ?? '', 'number', '210']]
+    : [['name', 'Name', old?.name ?? '', 'text', 'Name on the spool'], ['kind', 'Plastic', old?.kind ?? 'petg', 'list'], ['nozzle', 'Nozzle (°C)', old?.nozzle ?? '', 'number', '240'], ['bed', 'Bed (°C)', old?.bed ?? '', 'number', '70']];
+  $('#owntitle').textContent = `${old ? 'Edit' : 'Add'} ${pr ? 'a printer' : 'a filament'}`; $('#ownsay').textContent = pr ? 'For printers of another brand. You get one 3MF file per plate, for any slicer, and a list of the settings. Bambu printers are in the list already.' : 'Temperatures from the label of the spool. Everything else comes from the usual settings for this plastic.';
+  const field = Object.fromEntries(rows.map(([k, t, v, type, eg]) => { const e = document.createElement(type === 'list' ? 'select' : 'input'); e.id = `own-${k}`; if (type === 'list') e.append(...Object.entries(D.kinds).map(([q, [n]]) => { const o = document.createElement('option'); o.value = q; o.textContent = n; o.disabled = L.lacks(d.printer, { k: 'own', kind: q }); return o; })); else { e.className = 'field'; e.type = type; e.placeholder = eg; e.required = true; if (type === 'text') e.maxLength = 24; else [e.min, e.max] = { w: [90, 1000], d: [90, 1000], nozzle: [180, 320], bed: [0, 120] }[k]; } e.value = v; return [k, e]; }));
+  $('#ownfields').replaceChildren(...rows.flatMap(([k, t]) => { const n = document.createElement('label'); n.htmlFor = `own-${k}`; n.textContent = t; return [n, field[k]]; }));
+  const box = $('#own'), use = q => pr ? usePrinter(q) : useFil(i, q); $('#ownremove').hidden = !old; $('#ownclose').onclick = () => box.close();
+  $('#ownremove').onclick = () => { const at = l.findIndex(q => alike(q, old)); if (at >= 0) l.splice(at, 1); store(); box.close(); use(pr ? Object.keys(D.printers)[0] : { k: 'petg' }); };          // other designs that use it keep it
+  box.querySelector('form').onsubmit = e => { const q = (pr ? L.ownPrinter : L.ownFil)(Object.fromEntries(Object.entries(field).map(([k, f]) => [k, f.value]))); if (!q) { e.preventDefault(); field.name.focus(); return; }
+    const at = l.findIndex(x => alike(x, old ?? q)); if (at >= 0) l[at] = q; else l.push(q); store(); use(q); };
+  box.showModal(); field.name.focus();
+}
+const todo = () => L.chosen(d, list), total = p => `about ${time(p.reduce((s, q) => s + q.min, 0))}, ${Math.round(p.reduce((s, q) => s + q.g, 0))} g, ${p.length} plate${p.length > 1 ? 's' : ''}`;
+function spot(b) { const lo = [0, 1].map(a => G.range(b.cells, a)[0]); let best = null; for (let y = 0; y < d.base[1]; y++) for (let x = 0; x < d.base[0]; x++) { const far = Math.hypot(x - lo[0], y - lo[1]) - (x > lo[0] ? .01 : 0); if (best && far >= best.far) continue; const q = L.shift(b, x - lo[0], y - lo[1]); if (L.fits(d, q)) best = { far, q }; } return best?.q ?? null; }          // the nearest free place
+$('#copy').onclick = () => { const q = spot(box()); if (q) change({ ...d, boxes: [...d.boxes, q] }, { box: d.boxes.length, cell: null }); };
+$('#remove').onclick = removeBox; $('#undo').onclick = () => step(past, ahead); $('#redo').onclick = () => step(ahead, past); $('#hintundo').onclick = () => step(past, ahead); $('#auto').onclick = () => { const { split, ...rest } = d; change(rest); tell('The builder cuts the base again.'); };
+$('#clear').onclick = () => { const n = d.boxes.length; change({ ...EMPTY, base: d.base, printer: d.printer, nozzle: d.nozzle, fil: d.fil, plate: d.plate, click: d.click, ...(d.split && { split: d.split }) }, { box: -1, cell: null }); if (n) tell(n > 1 ? `All ${n} boxes removed.` : 'The box is removed.'); };
+$('#see').onclick = e => { look.see = !look.see; e.target.setAttribute('aria-pressed', look.see); e.target.textContent = look.see ? 'Show the boxes' : 'See inside'; draw3d(); };
+addEventListener('keydown', e => { if ($('#dialog').open || e.target.closest?.('input,select,dialog')) return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); } else if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'boxes' && box() && !drag) { e.preventDefault(); removeBox(); } });
+addEventListener('hashchange', () => { load(); show(); });
+
+// ---------- what to print, and the print file
+let last = null;
+function drawDialog() {
+  $('#dialogtitle span').textContent = `What do you want to print on the ${P().name}, ${d.nozzle} mm nozzle?`;
+  const want = w => { last = null; change({ ...d, want: w }); }, only = f => want(Object.fromEntries(list.filter(q => !f(q)).map(q => [q.key, 0])));
+  const fit = list.filter(q => !q.big), big = list.filter(q => q.big); $('#toobig').textContent = big.length ? `Too large for the ${P().name}, not printed: ${big.map(q => q.name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; ')}.` : '';
+  fill('#list', fit.map(q => {
+    const n = d.want[q.key] ?? q.n, set = v => { const w = { ...d.want }; if (v === q.n) delete w[q.key]; else w[q.key] = v; want(w); }, l = document.createElement('label'), c = document.createElement('input'); l.className = n ? '' : 'off'; c.type = 'checkbox'; c.checked = !!n; c.onchange = () => set(n ? 0 : q.n);
+    const cell = (cls, t) => { const s = document.createElement('span'); s.className = cls; s.textContent = t; return s; }; l.append(c, cell('name', q.name.replace(/(\d) x (\d)/g, '$1 × $2')), stepper('', n, 0, Math.max(20, q.n), set), cell('num', time(L.minutes([q.zones], q.fil, P()))), cell('num', L.grams(q.zones, q.fil, P()) < 1 ? 'under 1 g' : `${Math.round(L.grams(q.zones, q.fil, P()))} g`)); return l; }));
+  $('#all').onclick = () => want({}); $('#none').onclick = () => only(() => false); $('#onlyins').onclick = () => only(q => q.kind === 'insert');
+  fill('#click', [['firm', 'Firm'], ['extra', 'Extra firm']].map(([k, t]) => button(t, d.click === k, () => { last = null; change({ ...d, click: k }); })));
+  $('#clicksay').textContent = d.click === 'firm' ? 'The usual one: made to hold when the box is shaken. Push an insert out from below with a finger.' : 'Bumps 0.05 mm longer, the most the groove of the box takes: harder to push out.';
+  const plates = L.plates(todo(), P()), name = p => { const m = new Map(); p.items.forEach(([k]) => m.set(k, (m.get(k) || 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? `${n} × ` : '') + list.find(q => q.key === k).name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; '); };
+  fill('#plates', plates.map((p, i) => {                              // the bed from above, the front at the bottom
+    const li = document.createElement('li'), [bw, bh] = P().bed, w2 = bw / 2, h2 = bh / 2, c = d.fil[p.fil - 1].c, no = dark(c), [cx, cy] = P().corner || [0, 0], t = document.createElement('b'), u = document.createElement('span'); li.title = name(p);
+    const things = p.items.map(([k, x, y]) => { const q = list.find(o => o.key === k), cells = q.kind === 'key' ? null : q.kind === 'base' ? Array.from({ length: q.args[0] * q.args[1] }, (_, i) => [i % q.args[0], Math.floor(i / q.args[0])]) : q.args[0], [ax, ay] = q.mesh.at;
+      if (!cells) return `<path transform="translate(${x} ${-y})" d="${path(G.keyLoops())}" fill="${c}" stroke="${mix(c, no ? '#ffffff' : '#000000', .4)}" stroke-width=".8"/>`;
+      return `<g transform="translate(${x - ax} ${ay - y})"><path d="${path(G.outline(cells, q.kind === 'insert' ? G.BODY : .25))}" fill="${c}"/>${q.kind === 'insert' ? '' : cells.map(c => `<path d="${path(G.outline([c], 3))}" fill="${mix(c, no ? '#ffffff' : '#000000', no ? .16 : .45)}"/>`).join('')}</g>`; }).join('');
+    li.innerHTML = `<svg viewBox="${-Math.max(w2, h2) - 2} ${-Math.max(w2, h2) - 2} ${Math.max(bw, bh) + 4} ${Math.max(bw, bh) + 4}" aria-hidden="true"><path d="M${-w2} ${-h2}h${bw}v${bh}h${cx - bw}v${-cy}h${-cx}Z" fill="${no ? '#a6a6a6' : '#141414'}" stroke="#5c5c5c" stroke-width="2"/>${things}</svg>`;
+    t.textContent = `Plate ${i + 1}: ${{ base: 'base', box: p.items.length > 1 ? 'boxes' : 'box', insert: p.items.length > 1 ? 'inserts' : 'insert', key: 'keys' }[p.kind]}${p.kind === 'base' && p.items.some(([k]) => k === 'key') ? ' and keys' : ''}`; u.innerHTML = `${time(p.min)}, ${Math.round(p.g)} g<br>${O.esc(P().fil[p.fil - 1].name)}`; li.append(t, u); return li; }));
+  $('#note').textContent = plates.length ? `${total(plates)[0].toUpperCase()}${total(plates).slice(1)}${P().key ? '' : ', a rough guess for this printer'}. ${notes().join(' ')}`.trim() : 'Choose at least one piece.'; $('#make').disabled = !plates.length; $('#done').hidden = !last;
+}
+function notes() {                                                   // what to know before this is printed
+  const used = [...new Set(todo().map(q => q.fil - 1))], f = used.map(i => P().fil[i]), first = d.printer === 'x1c' && d.nozzle === .4 && d.fil.every((q, i) => q.k === D.usual[i === 1 ? 1 : 0].k), out = [];
+  if (!first) out.push('Only the X1 Carbon with the 0.4 nozzle has been tried so far: print one box with one insert first.'); else if (used.includes(1)) out.push(D.note);
+  if (todo().some(q => q.kind === 'key')) out.push('The keys of the base are new: print the small test under Base parts first.');
+  const hard = f.filter(q => q.kind === 'fibre'); if (hard.length) out.push('Fibres need a hardened nozzle.');
+  if (f.some(q => q.kind === 'pla')) out.push('The click was made for PETG; PLA is stiffer.'); if (f.some(q => q.kind === 'asa')) out.push('ASA and ABS shrink: print base, boxes and inserts from the same plastic.');
+  return out;
+}
+function save() { const a = document.createElement('a'); a.href = URL.createObjectURL(last.blob); a.download = last.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+$('#print').onclick = () => { last = null; drawDialog(); $('#dialog').showModal(); };
+async function file(design, pick) {                                  // the print file of these pieces
+  const t = new Date(), two = n => String(n).padStart(2, '0'), who = L.who(design), plates = L.plates(pick, who), many = !!who.key && plates.length > O.MOST, name = O.fileName(D, design, pick, `${two(t.getMonth() + 1)}-${two(t.getDate())}-${two(t.getHours())}${two(t.getMinutes())}`, plates.length);
+  return { name, many, blob: new Blob([await O[who.key ? 'project' : 'models'](D, design, who, plates, pick, name)], { type: who.key && !many ? 'model/3mf' : 'application/zip' }) };
+}
+async function trial() {                                             // two small parts of the base with one key, to feel it before the large ones
+  const t = L.clean({ ...d, base: [4, 2], split: [[0, 0, 2, 2], [2, 0, 2, 2]], boxes: [], want: {} }), pick = L.pieces(t).map(piece); last = await file(t, pick); save(); const p = L.plates(pick, L.who(t)); tell(`Saved in your Downloads: ${last.name}, ${total(p)}.`, false); last = null;
+}
+$('#make').onclick = async () => {
+  $('#make').disabled = true; last = await file(d, todo());
+  save(); $('#file').textContent = last.name; $('#donesay').textContent = last.many ? `Unpack it: Bambu Studio takes ${O.MOST} plates at most, so there are several projects, to be opened one after the other.` : P().key ? 'Open it in Bambu Studio, check the filament, then choose Slice plate. Print one plate after the other.' : 'Unpack it and open one plate after the other in your slicer. The settings are in settings.txt.'; drawDialog();
+};
+$('#close').onclick = () => $('#dialog').close();
+window.builder = { get design() { return d; }, get chosen() { return sel; }, get list() { return list; }, set(x, s) { change(L.clean(x), s); }, get shown() { return set.children; }, look, draw3d, get turning() { return !!flight; }, scenery() { surroundings(); Object.assign(look, place().view); }, L, G };
+load(); surroundings(); show(); document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

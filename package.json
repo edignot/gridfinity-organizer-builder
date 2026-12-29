@@ -1,0 +1,13 @@
+{
+  "name": "gridfinity-organizer-builder",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Lay out Gridfinity boxes with click-in inserts in the browser and download a ready Bambu Studio project.",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  }
+}

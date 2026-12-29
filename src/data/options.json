@@ -1,0 +1,535 @@
+{
+ "name": "gridfinity-organizer",
+ "printers": {
+  "x1c": {
+   "name": "X1 Carbon",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": [
+    18.0,
+    28.0
+   ],
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "x1e": {
+   "name": "X1E",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": [
+    18.0,
+    28.0
+   ],
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "x1": {
+   "name": "X1",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": [
+    18.0,
+    28.0
+   ],
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "p1s": {
+   "name": "P1S",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": [
+    18.0,
+    28.0
+   ],
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "p1p": {
+   "name": "P1P",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": [
+    18.0,
+    28.0
+   ],
+   "closed": false,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": [
+    "asa",
+    "abs"
+   ]
+  },
+  "p2s": {
+   "name": "P2S",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    235.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "p3c": {
+   "name": "P3C",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "a1": {
+   "name": "A1",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": null,
+   "closed": false,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": [
+    "asa",
+    "abs"
+   ]
+  },
+  "mini": {
+   "name": "A1 mini",
+   "bed": [
+    180.0,
+    180.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    180.0,
+    180.0
+   ],
+   "corner": null,
+   "closed": false,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": [
+    "asa",
+    "abs"
+   ]
+  },
+  "a2l": {
+   "name": "A2L",
+   "bed": [
+    330.0,
+    320.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    330.0,
+    320.0
+   ],
+   "corner": null,
+   "closed": false,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": [
+    "asa",
+    "abs"
+   ]
+  },
+  "h2s": {
+   "name": "H2S",
+   "bed": [
+    340.0,
+    320.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    340.0,
+    302.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "h3c": {
+   "name": "H3C",
+   "bed": [
+    330.0,
+    320.0
+   ],
+   "area": [
+    0.0,
+    0.0,
+    330.0,
+    320.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "h2d": {
+   "name": "H2D",
+   "bed": [
+    350.0,
+    320.0
+   ],
+   "area": [
+    25.0,
+    0.0,
+    325.0,
+    310.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "h2dp": {
+   "name": "H2D Pro",
+   "bed": [
+    350.0,
+    320.0
+   ],
+   "area": [
+    25.0,
+    0.0,
+    325.0,
+    310.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "h2c": {
+   "name": "H2C",
+   "bed": [
+    330.0,
+    320.0
+   ],
+   "area": [
+    25.0,
+    0.0,
+    325.0,
+    310.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  },
+  "x2d": {
+   "name": "X2D",
+   "bed": [
+    256.0,
+    256.0
+   ],
+   "area": [
+    20.5,
+    0.0,
+    256.0,
+    256.0
+   ],
+   "corner": null,
+   "closed": true,
+   "nozzle": 0.4,
+   "app": "BambuStudio-02.09.02.62",
+   "lacks": []
+  }
+ },
+ "nozzles": [
+  0.4,
+  0.6
+ ],
+ "fils": {
+  "tinmorry-gf": {
+   "name": "Tinmorry PETG-GF",
+   "short": "PETG-GF",
+   "kind": "fibre"
+  },
+  "petg": {
+   "name": "PETG, any brand",
+   "short": "PETG",
+   "kind": "petg"
+  },
+  "fibre": {
+   "name": "PETG with fibres, any brand",
+   "short": "PETG fibre",
+   "kind": "fibre"
+  },
+  "bambu-hf": {
+   "name": "Bambu PETG HF",
+   "short": "PETG HF",
+   "kind": "petg"
+  },
+  "bambu-cf": {
+   "name": "Bambu PETG-CF",
+   "short": "PETG-CF",
+   "kind": "fibre"
+  },
+  "pla": {
+   "name": "PLA, any brand",
+   "short": "PLA",
+   "kind": "pla"
+  },
+  "bambu-pla": {
+   "name": "Bambu PLA Basic",
+   "short": "PLA Basic",
+   "kind": "pla"
+  },
+  "bambu-matte": {
+   "name": "Bambu PLA Matte",
+   "short": "PLA Matte",
+   "kind": "pla"
+  },
+  "asa": {
+   "name": "ASA, any brand",
+   "short": "ASA",
+   "kind": "asa"
+  },
+  "abs": {
+   "name": "ABS, any brand",
+   "short": "ABS",
+   "kind": "asa"
+  }
+ },
+ "kinds": {
+  "petg": [
+   "PETG",
+   "petg"
+  ],
+  "fibre": [
+   "PETG with fibres",
+   "fibre"
+  ],
+  "pla": [
+   "PLA",
+   "pla"
+  ],
+  "asa": [
+   "ASA",
+   "asa"
+  ],
+  "abs": [
+   "ABS",
+   "abs"
+  ]
+ },
+ "usual": [
+  {
+   "k": "tinmorry-gf",
+   "c": "#161618"
+  },
+  {
+   "k": "petg",
+   "c": "#b3141f"
+  }
+ ],
+ "start": [
+  {
+   "k": "petg",
+   "c": "#161618"
+  },
+  {
+   "k": "petg",
+   "c": "#b3141f"
+  }
+ ],
+ "colours": [
+  [
+   "Black",
+   "#161618"
+  ],
+  [
+   "Grey",
+   "#85888c"
+  ],
+  [
+   "White",
+   "#ececea"
+  ],
+  [
+   "Red",
+   "#b3141f"
+  ],
+  [
+   "Orange",
+   "#d2601a"
+  ],
+  [
+   "Yellow",
+   "#dba514"
+  ],
+  [
+   "Green",
+   "#3c6e4a"
+  ],
+  [
+   "Blue",
+   "#28589c"
+  ],
+  [
+   "Sand",
+   "#bfa67e"
+  ],
+  [
+   "Brown",
+   "#5f4231"
+  ]
+ ],
+ "hours": 10,
+ "own": {
+  "2": {
+   "bottom_shell_layers": 3
+  },
+  "key": {
+   "wall_loops": 4
+  }
+ },
+ "types": [
+  {
+   "key": "25-slots",
+   "name": "5 × 5 grid",
+   "one": "5 x 5 grid",
+   "use": "short screwdrivers, hex keys",
+   "kind": "grid"
+  },
+  {
+   "key": "16-slots",
+   "name": "4 × 4 grid",
+   "one": "4 x 4 grid",
+   "use": "hooks, pencils, fineliners",
+   "kind": "grid"
+  },
+  {
+   "key": "9-slots",
+   "name": "3 × 3 grid",
+   "one": "3 x 3 grid",
+   "use": "pens, tweezers, long screwdrivers",
+   "kind": "grid"
+  },
+  {
+   "key": "4-slots",
+   "name": "2 × 2 grid",
+   "one": "2 x 2 grid",
+   "use": "markers, zip ties",
+   "kind": "grid"
+  },
+  {
+   "key": "5-lanes",
+   "name": "5 lanes",
+   "one": "5 lanes",
+   "use": "rulers, flat things",
+   "kind": "lanes"
+  },
+  {
+   "key": "3-lanes",
+   "name": "3 lanes",
+   "one": "3 lanes",
+   "use": "scissors, paper knives",
+   "kind": "lanes"
+  },
+  {
+   "key": "half-and-half",
+   "name": "Half and half",
+   "one": "Half and half",
+   "use": "pencils, ruler, knife",
+   "kind": "half"
+  },
+  {
+   "key": "saddle",
+   "name": "Pliers saddle",
+   "one": "pliers saddle",
+   "use": "pliers and cutters, hung over a ridge",
+   "kind": "saddle"
+  },
+  {
+   "key": "own",
+   "name": "Own fields",
+   "one": "own fields",
+   "use": "anything: pick columns and rows",
+   "kind": "own"
+  }
+ ],
+ "note": "The click of the inserts is new: print one insert first and try it in its box."
+}

@@ -1,0 +1,321 @@
+/* What a design is made of: used by the page and by the checks (node).
+   design = {base: [columns, rows], printer: one of D.printers or an own one {name, w, d: its bed}, nozzle: 0.4 | 0.6, fil: [boxes and base, inserts], each {k: one of D.fils, c: colour} or an own one {k: "own", kind: one of D.kinds, name, nozzle, bed: temperatures, c},
+             plate: "screws" | "plain" | "none", click: "firm" | "extra", want: {key of a piece: how many to print, when not as many as in the design},
+             split: [[column, row, wide, deep], ...] = the parts of the base as the user cut them; left out: the builder cuts,
+             boxes: [{cells: [[column, row], ...], units, open: ["i,j,x" = no wall between i,j and i+1,j; "i,j,y" = between i,j and i,j+1], fill: {"i,j": spec}}]}
+   organizerDesign(S, D): S = shapes.js, D = what build.mjs -> data() gives. P = who(design): the printer with its nozzle and both filaments, and how fast it is.
+   Rule for the page: whatever can be added can be taken away in the same place; no step is refused without a reason to see. */
+(function (root) {
+  root.organizerDesign = function (S, D) {
+    const MOST = 50;                                               // columns and rows of the largest base
+    const id = c => `${c[0]},${c[1]}`, same = (a, b) => a[0] === b[0] && a[1] === b[1], has = (cells, c) => cells.some(q => same(q, c)), AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const wall = (a, b) => a[0] < b[0] ? `${id(a)},x` : a[0] > b[0] ? `${id(b)},x` : a[1] < b[1] ? `${id(a)},y` : `${id(b)},y`;
+    const pairs = cells => cells.flatMap(c => [[1, 0], [0, 1]].map(d => [c, [c[0] + d[0], c[1] + d[1]]]).filter(([, b]) => has(cells, b)));
+    const group = (cells, joined) => {                              // cells that hang together
+      const left = [...cells], out = [];
+      while (left.length) { const todo = [left.shift()], room = []; while (todo.length) { const c = todo.pop(); room.push(c); for (let i = left.length - 1; i >= 0; i--) if (Math.abs(left[i][0] - c[0]) + Math.abs(left[i][1] - c[1]) === 1 && joined(c, left[i])) todo.push(...left.splice(i, 1)); } out.push(room); }
+      return out;
+    };
+    const oneSpace = cells => group(cells, () => true).length === 1;
+    const order = cells => [...cells].sort((a, b) => b[1] - a[1] || a[0] - b[0]);          // from the back left, row by row
+    /* The spaces of a box, each with what goes in: [{cells, spec}] */
+    function rooms(box) {
+      const open = new Set(box.open);
+      return group(order(box.cells), (a, b) => open.has(wall(a, b))).map(q => { const cells = order(q), spec = cells.map(c => box.fill[id(c)]).find(Boolean) || null; return { cells, spec: spec && S.fits(cells, spec.type) ? spec : null }; });
+    }
+    const roomOf = (box, c) => rooms(box).find(r => has(r.cells, c));
+    /* Every cell knows what goes into its space: so it stays when the space is cut */
+    const spread = box => ({ ...box, fill: Object.fromEntries(rooms(box).flatMap(r => r.spec ? r.cells.map(c => [id(c), r.spec]) : [])) });
+    /* Take the wall between a and b out, or put it back. Back: the whole straight wall through this space; if the space still hangs together, all its walls. */
+    function flip(box, a, b) {
+      const open = new Set(box.open), k = wall(a, b), one = roomOf(box, a);
+      if (!has(one.cells, b)) { open.add(k); return { ...box, open: [...open] }; }
+      box = spread(box); const ax = a[0] === b[0] ? 1 : 0, at = Math.min(a[ax], b[ax]), in_ = pairs(one.cells);
+      for (const [p, q] of in_) if (p[ax] === at && q[ax] === at + 1) open.delete(wall(p, q));
+      if (has(group(one.cells, (p, q) => open.has(wall(p, q))).find(r => has(r, a)), b)) for (const [p, q] of in_) open.delete(wall(p, q));
+      return { ...box, open: [...open] };
+    }
+    const allWalls = (box, on) => ({ ...spread(box), open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
+    const walls = box => pairs(box.cells).map(([a, b]) => ({ a, b, open: has(roomOf(box, a).cells, b) }));
+    function grow(box, c) {                                         // a box without walls inside stays without
+      const p = pairs(box.cells), bare = p.length && p.every(([a, b]) => has(roomOf(box, a).cells, b)), cells = [...box.cells, c];
+      return { ...box, cells, open: bare ? pairs(cells).map(([a, b]) => wall(a, b)) : box.open };
+    }
+    /* Take cells away. What doesn't hang together any more becomes a box of its own: returns the boxes that are left */
+    function drop(box, gone) {
+      box = spread(box); const left = box.cells.filter(c => !has(gone, c));
+      return group(left, () => true).map(q => { const cells = left.filter(c => has(q, c)), ok = new Set(pairs(cells).map(([a, b]) => wall(a, b))); return { ...box, cells, open: box.open.filter(k => ok.has(k)), fill: Object.fromEntries(cells.filter(c => box.fill[id(c)]).map(c => [id(c), box.fill[id(c)]])) }; });
+    }
+    function shift(box, dx, dy) {
+      const m = k => { const [i, j, w] = k.split(','); return [+i + dx, +j + dy, w].filter(q => q !== undefined).join(','); };
+      return { ...box, cells: box.cells.map(c => [c[0] + dx, c[1] + dy]), open: box.open.map(m), fill: Object.fromEntries(Object.entries(box.fill).map(([k, v]) => [m(k), v])) };
+    }
+    const stands = new WeakMap(), owner = boxes => { let m = stands.get(boxes); if (!m) { m = new Map(); boxes.forEach((b, i) => b.cells.forEach(c => m.set(id(c), i))); stands.set(boxes, m); } return m; };          // which box stands on a cell; a list of boxes is never changed, always made new
+    const within = (d, c) => c[0] >= 0 && c[1] >= 0 && c[0] < d.base[0] && c[1] < d.base[1], free = (d, c, but) => { if (!within(d, c)) return false; const n = owner(d.boxes).get(id(c)); return n === undefined || n === but; };
+    const fits = (d, box, but) => box.cells.every(c => free(d, c, but));
+    /* Box n moved by dx, dy; boxes that stand there change places with it. Returns all boxes, or null when that doesn't work out */
+    function place(d, n, dx, dy) {
+      const to = shift(d.boxes[n], dx, dy), on = b => b.cells.every(c => c[0] >= 0 && c[1] >= 0 && c[0] < d.base[0] && c[1] < d.base[1]); if (!on(to)) return null;
+      const long = a => { const [p, q] = S.range(to.cells, a); return q - p + 1; }, there = d.boxes.map((b, i) => i !== n && b.cells.some(c => has(to.cells, c))), tries = [[-dx, -dy]];
+      if (!dy) tries.push([-Math.sign(dx) * long(0), 0]); if (!dx) tries.push([0, -Math.sign(dy) * long(1)]);
+      for (const [x, y] of tries) { const boxes = d.boxes.map((b, i) => i === n ? to : there[i] ? shift(b, x, y) : b), all = boxes.flatMap(b => b.cells.map(id)); if (boxes.every(on) && new Set(all).size === all.length) return boxes; }
+      return null;
+    }
+    /* The straight sides of a box, to pull on: {a: 0 = left or right, 1 = front or back, s: outwards, at: the row of cells along it, from, to} */
+    const edges = box => S.sides(box.cells).map(q => { const m = q.mids.map(v => Math.round(v / 42)); return { a: q.run ? 1 : 0, s: q.s, at: Math.round(q.line / 42 - q.s / 2), from: Math.min(...m), to: Math.max(...m) }; });
+    /* Pull a side out (k > 0) or push it in (k < 0) by up to k rows: as far as cells are free, and one cell always stays */
+    function pull(d, n, e, k) {
+      let box = d.boxes[n], done = 0; const row = i => Array.from({ length: e.to - e.from + 1 }, (_, j) => e.a ? [e.from + j, i] : [i, e.from + j]);
+      for (; done < k; done++) { const r = row(e.at + e.s * (done + 1)); if (!r.every(c => free(d, c))) break; for (const c of r) box = grow(box, c); }
+      for (; done > k; done--) { const r = row(e.at + e.s * done); if (!r.some(c => has(box.cells, c))) break; const left = drop(box, r); if (left.length !== 1) break; box = left[0]; }
+      return { box, done };
+    }
+    /* The base with n columns (a = 0) or rows (a = 1). Smaller: empty ones go first, the last of them first; then the outermost with what stands on it. Returns {design, gone, cut}: boxes lost and made smaller */
+    function resized(d, a, n) {
+      let gone = 0, cut = 0; n = Math.min(MOST, Math.max(1, n));
+      while (d.base[a] > n) {
+        const used = new Set(d.boxes.flatMap(b => b.cells.map(c => c[a]))); let at = d.base[a] - 1; while (at >= 0 && used.has(at)) at--; if (at < 0) at = d.base[a] - 1;
+        const boxes = d.boxes.flatMap(b => { const out = b.cells.filter(c => c[a] === at), left = out.length ? drop(b, out) : [b]; if (out.length) left.length ? cut++ : gone++; return left.map(q => q.cells[0][a] > at ? shift(q, a ? 0 : -1, a ? -1 : 0) : q); });
+        d = { ...d, base: d.base.map((v, i) => i === a ? v - 1 : v), boxes, ...(d.split && { split: d.split.map(p => p.map((v, i) => i === a ? (v > at ? v - 1 : v) : i === a + 2 && p[a] <= at && at < p[a] + v ? v - 1 : v)).filter(p => p[a + 2]) }) };
+      }
+      while (d.base[a] < n) {                                       // larger: the parts at that edge grow with it as long as the printer takes them
+        const old = d.base[a]; d = { ...d, base: d.base.map((v, i) => i === a ? v + 1 : v) };
+        if (d.split) d = { ...d, split: d.split.map(p => { const q = p.map((v, i) => i === a + 2 ? v + 1 : v); return p[a] + p[a + 2] === old && onBed(d, q[2], q[3]) ? q : p; }) };
+      }
+      return { design: d, gone, cut };
+    }
+    // ---------- printer, nozzle, filaments
+    const word = (v, n) => String(v ?? '').replace(/[^\p{L}\p{N} .,+()/-]/gu, '').trim().slice(0, n), whole = (v, lo, hi, or) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.round(+v))) : or, isOwn = p => typeof p === 'object', has1 = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);          // only names that are really in the list
+    const ownPrinter = p => word(p?.name, 24) ? { name: word(p.name, 24), w: whole(p.w, 90, 1000, 220), d: whole(p.d, 90, 1000, 220) } : null;
+    const ownFil = f => word(f?.name, 24) && has1(D.kinds, f.kind) ? { k: 'own', kind: f.kind, name: word(f.name, 24), nozzle: whole(f.nozzle, 180, 320, 240), bed: whole(f.bed, 0, 120, 70) } : null;
+    const lacks = (printer, f) => !isOwn(printer) && D.printers[printer].lacks.includes(f.k === 'own' ? D.kinds[f.kind][1] : f.k);          // this printer can't print it
+    /* The part of a design that says how it is printed; whatever is missing or impossible gets the usual value */
+    function printing(d) {
+      const printer = isOwn(d?.printer) ? ownPrinter(d.printer) ?? 'x1c' : has1(D.printers, d?.printer) ? d.printer : 'x1c', nozzle = D.nozzles.includes(d?.nozzle) ? d.nozzle : isOwn(printer) ? .4 : D.printers[printer].nozzle;
+      const fil = (D.start ?? D.usual).map((u, i) => { const q = d?.fil?.[i], f = q?.k === 'own' ? ownFil(q) : has1(D.fils, q?.k) ? { k: q.k } : { k: u.k }; return { ...(f && !lacks(printer, f) ? f : { k: 'petg' }), c: /^#[0-9a-f]{6}$/i.test(q?.c) ? q.c.toLowerCase() : u.c }; });
+      const q = d?.fil?.[2], own = q && !q.same && (q.k === 'own' ? ownFil(q) : has1(D.fils, q.k) ? { k: q.k } : null);          // the base: printed like the boxes, or with a filament of its own
+      fil.push(own ? { ...(lacks(printer, own) ? { k: 'petg' } : own), c: /^#[0-9a-f]{6}$/i.test(q.c) ? q.c.toLowerCase() : fil[0].c } : { ...fil[0], same: true });
+      return { printer, nozzle, fil };
+    }
+    const colour = c => (D.colours.find(q => q[1] === c)?.[0] ?? '').toLowerCase(), told = new Map();
+    /* A piece's filament: 1 boxes, 2 inserts, 3 base. Times are measured for boxes with the base, and for inserts */
+    const like = fil => fil === 2 ? 2 : 1;
+    function who(d) {
+      const key = JSON.stringify([d.printer, d.nozzle, d.fil]); if (told.has(key)) return told.get(key);
+      const own = isOwn(d.printer), at = `${own ? 'x1c' : d.printer} ${d.nozzle}`, p = own ? { name: d.printer.name, bed: [d.printer.w, d.printer.d], area: [0, 0, d.printer.w, d.printer.d], corner: null } : D.printers[d.printer], t = D.times[at];
+      const heavy = f => { const c = D.sets.sets[at].fil[f].cols; return c.filament_density[0] * c.filament_flow_ratio[0]; }, k = d.fil.map(f => f.k === 'own' ? D.kinds[f.kind][1] : f.k);
+      const out = { ...p, key: own ? null : d.printer, at, nozzle: d.nozzle, times: t, rate: k.map((f, i) => t.rate[like(i + 1) - 1] * (t.fil[f]?.[like(i + 1) - 1] ?? 1)), least: k.map((f, i) => [t.least[like(i + 1)] + Math.min(0, t.slow[f] - t.slow[D.usual[like(i + 1) - 1].k]), t.slow[f] + 1.5]), heavy: k.map((f, i) => heavy(f) / heavy(D.usual[like(i + 1) - 1].k)),
+        fil: d.fil.map((f, i) => ({ colour: f.c, name: `${colour(f.c)} ${f.k === 'own' ? f.name : D.fils[f.k].short}`.trim(), kind: f.k === 'own' ? D.fils[k[i]].kind : D.fils[f.k].kind })) };
+      told.set(key, out); return out;
+    }
+    /* A design from outside (address, storage): only what makes sense stays */
+    function clean(d) {
+      const seen = new Set(), n = v => Math.min(MOST, Math.max(1, Math.round(+v) || 1)), int = v => Number.isInteger(v) ? v : 0;
+      const out = { base: [n(d?.base?.[0] ?? 4), n(d?.base?.[1] ?? 4)], ...printing(d), plate: ['screws', 'plain', 'none'].includes(d?.plate) ? d.plate : 'screws', click: d?.click === 'extra' ? 'extra' : 'firm', want: Object.fromEntries(Object.entries(d?.want && typeof d.want === 'object' ? d.want : {}).filter(([, v]) => Number.isInteger(v) && v >= 0 && v <= 5000)), boxes: [] };
+      for (const b of Array.isArray(d?.boxes) ? d.boxes : []) {
+        const cells = (Array.isArray(b?.cells) ? b.cells : []).filter(c => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1])).map(c => [c[0], c[1]]); if (!cells.length || new Set(cells.map(id)).size !== cells.length || !oneSpace(cells)) continue;
+        const ok = new Set(pairs(cells).map(([p, q]) => wall(p, q))), fill = {};
+        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))) }; }
+        const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }; if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
+      }
+      const split = []; for (const p of Array.isArray(d?.split) ? d.split : []) if (Array.isArray(p) && p.length === 4 && p.every(Number.isInteger) && p[0] >= 0 && p[1] >= 0 && p[2] > 0 && p[3] > 0 && p[0] + p[2] <= out.base[0] && p[1] + p[3] <= out.base[1] && !split.some(q => over(p, q))) split.push([...p]);
+      if (split.length) out.split = split; return out;
+    }
+
+    // ---------- what fits on the printer
+    const known = new Map(), onBed = (d, n, m) => { const k = `${JSON.stringify(d.printer)} ${n} ${m}`; if (!known.has(k)) known.set(k, !!pack([[n * 42, m * 42]], who(d))); return known.get(k); };       // one piece of n x m cells
+    const tooBig = (d, cells) => !onBed(d, ...[0, 1].map(a => { const [p, q] = S.range(cells, a); return q - p + 1; }));
+    /* The largest pieces the printer takes, [wide, deep]: for the X1 Carbon 6 x 5 and 5 x 6 */
+    const most = new Map(), limits = d => { const k = JSON.stringify(d.printer); let l = most.get(k); if (!l) { const all = [], n = Math.ceil(Math.max(...who(d).bed) / 42); for (let i = 1; i <= n; i++) for (let j = 1; j <= n; j++) if (onBed(d, i, j)) all.push([i, j]); most.set(k, l = all.filter(p => !all.some(q => q !== p && q[0] >= p[0] && q[1] >= p[1]))); } return l; };
+    const largest = d => limits(d).reduce((p, q) => q[0] * q[1] >= p[0] * p[1] ? q : p);
+
+    // ---------- the base in parts, each [column, row, wide, deep]
+    const over = (p, q) => p[0] < q[0] + q[2] && q[0] < p[0] + p[2] && p[1] < q[1] + q[3] && q[1] < p[1] + p[3], cellsOf = ([x, y, w, h]) => Array.from({ length: w * h }, (_, i) => [x + i % w, y + Math.floor(i / w)]), sorted = l => [...l].sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    /* Which part a cell belongs to: a list of numbers, column by column within each row; -1 = none yet */
+    const map = (d, list) => { const m = new Int32Array(d.base[0] * d.base[1]).fill(-1); list.forEach(([x, y, w, h], i) => { for (let b = y; b < y + h; b++) m.fill(i, b * d.base[0] + x, b * d.base[0] + x + w); }); return m; };
+    /* How many parts nothing holds to the others: no box across, and no key (keys: pairs of parts) */
+    function loose(d, list, keys = [], m = map(d, list)) {
+      const team = list.map((_, i) => i), head = i => { while (team[i] !== i) i = team[i] = team[team[i]]; return i; };
+      for (const b of d.boxes) { let one = -1; for (const c of b.cells) { const i = m[c[1] * d.base[0] + c[0]]; if (i < 0) continue; if (one < 0) one = i; else team[head(i)] = head(one); } }
+      for (const [p, q] of keys) team[head(p)] = head(q);
+      return team.filter((t, i) => t === i).length - 1;
+    }
+    /* The straight lines between the parts, each as long as it looks: {a: 0 = between columns, 1 = between rows, at, from, to, lo, hi: the parts before and behind it} */
+    function seams(list) {
+      const out = [];
+      for (const a of [0, 1]) for (const at of [...new Set(list.map(p => p[a]))].filter(Boolean).sort((p, q) => p - q)) {
+        const on = list.flatMap((p, i) => p[a] === at ? [[i, 'hi']] : p[a] + p[a + 2] === at ? [[i, 'lo']] : []).sort(([i], [j]) => list[i][1 - a] - list[j][1 - a]); let s = null;
+        for (const [i, k] of on) { const lo = list[i][1 - a], hi = lo + list[i][3 - a]; if (!s || lo > s.to) out.push(s = { a, at, from: lo, to: hi, lo: [], hi: [] }); s.to = Math.max(s.to, hi); s[k].push(i); }
+      }
+      return out;
+    }
+    /* Cut by the builder: straight through, in as few parts as the printer allows, and those as equal as possible. The boxes don't matter, so nothing moves while they are laid out */
+    function even(d) {
+      let best = null; const row = (n, k) => { const q = Math.floor(n / k), r = n % k; let at = 0; return Array.from({ length: k }, (_, i) => { const w = q + (i < r ? 1 : 0); at += w; return [at - w, w]; }); };
+      for (const [w, h] of limits(d)) {
+        const X = row(d.base[0], Math.ceil(d.base[0] / w)), Y = row(d.base[1], Math.ceil(d.base[1] / h)), odd = l => l[0][1] - l[l.length - 1][1], score = [X.length * Y.length, odd(X) + odd(Y), Math.abs(X[0][1] - Y[0][1])], k = best ? score.findIndex((v, i) => v !== best.score[i]) : 0;
+        if (!best || (k >= 0 && score[k] < best.score[k])) best = { score, list: Y.flatMap(([y, b]) => X.map(([x, a]) => [x, y, a, b])) };
+      }
+      return best.list;
+    }
+    /* Cells that belong to no part yet: as few parts as possible, then few lines, and no slivers. rest = the parts that are there already */
+    function tile(d, cells, rest) {
+      const largest = Math.max(...limits(d).map(([w, h]) => w * h)), far = cells.length > 64 ? 300 : 3000, [x0, x1, y0, y1] = [0, 1].flatMap(a => [Math.min(...cells.map(c => c[a])), Math.max(...cells.map(c => c[a]))]); let best = null, tries = 0;
+      rest = rest.filter(p => over(p, [x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3]));          // only what lies around them
+      const better = (p, q) => { for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return p[i] < q[i]; return false; };
+      const go = (left, done) => {
+        if (!left.size) { const all = [...rest, ...done], score = [done.length, seams(all).length, -Math.min(...done.map(p => p[2] * p[3]))]; if (!best || better(score, best.score)) best = { score, done }; return; }
+        if (best && (tries++ > far || done.length + Math.ceil(left.size / largest) > best.score[0])) return;
+        const [x, y] = [...left.values()].reduce((p, c) => c[1] < p[1] || (c[1] === p[1] && c[0] < p[0]) ? c : p), ways = [];
+        for (let w = 1, high = MOST; left.has(id([x + w - 1, y])) && onBed(d, w, 1); w++) { let h = 1; while (h < high && left.has(id([x + w - 1, y + h])) && onBed(d, w, h + 1)) h++; high = h; for (let j = 1; j <= h; j++) if (onBed(d, w, j)) ways.push([x, y, w, j]); }
+        for (const p of ways.sort((p, q) => q[2] * q[3] - p[2] * p[3])) { const next = new Map(left); for (const c of cellsOf(p)) next.delete(id(c)); go(next, [...done, p]); }
+      };
+      if (cells.length) go(new Map(cells.map(c => [id(c), c])), []); return best?.done ?? [];
+    }
+    /* The base as it is printed. The user's parts stay as they are; what this printer can't print in one piece is cut once more, what is left over is filled.
+       Returns {list, own: cut by the user, more: parts of the user that were too large, n: how many, seams, tone: a number per part, never the same side by side, of(cell): its part,
+       keys: [[column, row, 1 = the joint runs along x], ...] the crossings of a joint where a key goes, joins: per part its sides with keys, loose: parts that neither a key nor a box holds} */
+    const cutUp = new Map(), seenBy = new WeakMap();
+    function parts(d) {
+      let out = seenBy.get(d); if (out) return out; const key = JSON.stringify([d.base, d.printer, d.split, d.boxes.map(b => b.cells)]); out = cutUp.get(key); if (out) { seenBy.set(d, out); return out; }
+      const [nx, ny] = d.base; let list, more = 0; if (!d.split) list = even(d);
+      else {
+        list = d.split.filter(p => onBed(d, p[2], p[3])); const large = d.split.filter(p => !list.includes(p)); more = large.length;
+        if (large.reduce((s, p) => s + p[2] * p[3], 0) > 150) for (const p of large) list = [...list, ...tile(d, cellsOf(p), list)];          // many: each for itself
+        const m = map(d, list), left = cellsOf([0, 0, nx, ny]).filter(c => m[c[1] * nx + c[0]] < 0); if (left.length) list = [...list, ...tile(d, left, list)]; list = sorted(list);
+      }
+      const m = map(d, list), at = (x, y) => m[y * nx + x], near = list.map(() => new Set()), keys = [], pairs = [], sides = list.map(() => new Set()), tone = [];
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) for (const [a, b] of [[1, 0], [0, 1]]) {
+        if (x + a >= nx || y + b >= ny) continue; const p = at(x, y), q = at(x + a, y + b); if (p === q) continue; near[p].add(q); near[q].add(p);
+        if (x + b < nx && y + a < ny && at(x + b, y + a) === p && at(x + 1, y + 1) === q) { keys.push(b ? [x + 1, y + 1, 1] : [x + 1, y + 1, 0]); pairs.push([p, q]); sides[p].add(b ? 'b' : 'r'); sides[q].add(b ? 'f' : 'l'); }          // the bar across the joint lies in one part on either side
+      }
+      list.forEach((_, i) => { let t = 0; while ([...near[i]].some(j => j < i && tone[j] === t)) t++; tone.push(t); });
+      out = { list, own: !!d.split, more, n: list.length, loose: loose(d, list, pairs, m), seams: seams(list), tone, of: c => m[c[1] * nx + c[0]], keys, joins: sides.map(s => [...'lrfb'].filter(k => s.has(k)).join('')) };
+      if (cutUp.size > 300) cutUp.clear(); cutUp.set(key, out); seenBy.set(d, out); return out;
+    }
+    /* The design with these parts, as the user wants them: they stay, whatever happens to the boxes */
+    const cutAs = (d, list) => { const { split, ...rest } = d; return { ...rest, split: sorted(list) }; };
+    /* A part drawn from cell a to cell b, no larger than the printer takes: {rect, full: it wanted to be larger} */
+    function reach(d, a, b) {
+      const [w, h] = [0, 1].map(i => Math.abs(b[i] - a[i]) + 1); let best = null;
+      for (let i = 1; i <= w; i++) for (let j = 1; j <= h; j++) if (onBed(d, i, j)) { const off = Math.abs(Math.log(i / j * h / w)); if (!best || i * j > best.i * best.j || (i * j === best.i * best.j && off <= best.off)) best = { i, j, off }; }
+      return { rect: [b[0] < a[0] ? a[0] - best.i + 1 : a[0], b[1] < a[1] ? a[1] - best.j + 1 : a[1], best.i, best.j], full: best.i < w || best.j < h };
+    }
+    /* That part put into the base: what is left of the parts it lies on is cut anew, the others stay */
+    function carve(d, rect) {
+      if (rect[0] < 0 || rect[1] < 0 || rect[0] + rect[2] > d.base[0] || rect[1] + rect[3] > d.base[1]) return d;
+      const list = parts(d).list, rest = [...list.filter(p => !over(p, rect)), rect], left = list.filter(p => over(p, rect)).flatMap(cellsOf).filter(c => !over(rect, [...c, 1, 1]));
+      return cutAs(d, [...rest, ...tile(d, left, rest)]);
+    }
+    /* A line moved by k cells, as far as the printer and the parts allow. Returns {design, done, stop: 'large' | 'end' | undefined, grown: the largest part on the side that grows} */
+    function slide(d, { a, lo, hi }, k) {
+      let list = parts(d).list, done = 0, stop; const s = Math.sign(k), side = s < 0 ? hi : lo;
+      while (done !== k) {
+        const next = list.map((p, i) => p.map((v, m) => lo.includes(i) && m === a + 2 ? v + s : hi.includes(i) && m === a ? v + s : hi.includes(i) && m === a + 2 ? v - s : v));
+        stop = next.some(p => p[a + 2] < 1) ? 'end' : next.some(p => !onBed(d, p[2], p[3])) ? 'large' : undefined; if (stop) break; list = next; done += s;
+      }
+      return { design: done ? cutAs(d, list) : d, done, stop, grown: side.map(i => list[i]).reduce((p, q) => q[2] * q[3] > p[2] * p[3] ? q : p) };
+    }
+    /* A line taken out: the parts on both sides become one, wherever that is a rectangle the printer takes. Returns {design (missing: nothing possible), large: [wide, deep] that would be too large, odd: they make no rectangle} */
+    function unite(d, { a, lo, hi }) {
+      const list = parts(d).list, b = 1 - a, teams = []; let large = null, odd = false;
+      for (const i of [...lo, ...hi].sort((i, j) => list[i][b] - list[j][b])) { const t = teams[teams.length - 1], end = list[i][b] + list[i][b + 2]; if (t && list[i][b] < t.end) { t.all.push(i); t.end = Math.max(t.end, end); } else teams.push({ all: [i], end }); }
+      let out = list, done = 0;
+      for (const { all } of teams) {
+        const p = all.map(i => list[i]), x = Math.min(...p.map(q => q[0])), y = Math.min(...p.map(q => q[1])), one = [x, y, Math.max(...p.map(q => q[0] + q[2])) - x, Math.max(...p.map(q => q[1] + q[3])) - y];
+        if (p.reduce((s, q) => s + q[2] * q[3], 0) !== one[2] * one[3]) odd = true; else if (!onBed(d, one[2], one[3])) large = one.slice(2); else { out = [...out.filter(q => !p.includes(q)), one]; done++; }
+      }
+      return { ...(done && { design: cutAs(d, out) }), large, odd };
+    }
+    /* The most this printer prints in one piece, around a part and inside the base; back = [true: it grows to the left, true: to the front]. Null when the whole base fits */
+    function limit(d, rect, back = []) {
+      const seen = ([w, h]) => Math.min(w, d.base[0]) * Math.min(h, d.base[1]), of = limits(d).filter(([w, h]) => w >= rect[2] && h >= rect[3]).reduce((p, q) => !p || seen(q) >= seen(p) ? q : p, null); if (!of || onBed(d, ...d.base)) return null;
+      const size = of.map((v, a) => Math.min(v, d.base[a])), at = size.map((v, a) => Math.min(d.base[a] - v, Math.max(0, back[a] ? rect[a] + rect[a + 2] - v : rect[a]))); return { rect: [...at, ...size], of };
+    }
+
+    // ---------- pieces, their names, time and weight
+    const near = cells => { const [a] = S.range(cells, 0), [b] = S.range(cells, 1); return [...cells].map(c => [c[0] - a, c[1] - b]).sort((p, q) => p[1] - q[1] || p[0] - q[0]); };
+    const shape = cells => { const [a, b] = S.range(cells, 0), [c, d] = S.range(cells, 1), w = b - a + 1, h = d - c + 1; if (w * h === cells.length) return `${w} x ${h}`; const n = S.corners(cells).flat().filter(q => !q.convex).length; return `${n === 1 ? 'L' : 'shape'} of ${cells.length} cells`; };
+    /* spec with only what matters for this space: two pieces with the same key are the same print */
+    function plain(cells, units, spec, click) {
+      const k = D.types.find(t => t.key === spec.type).kind, s = { type: spec.type, click };
+      if (k === 'own') Object.assign(s, { cols: spec.cols, rows: spec.rows }); if (k === 'saddle') { s.pliers = spec.pliers; if (spec.grooves) s.grooves = S.layout(cells, spec).grooves; }
+      if (k !== 'saddle') s.up = S.raised(units, spec); if (spec.turn && (k === 'lanes' || k === 'half' || (k === 'saddle' && S.layout(cells, spec).canTurn))) s.turn = true;
+      return s;
+    }
+    function insertName(cells, units, s) {
+      const L = S.layout(cells, s), t = D.types.find(q => q.key === s.type), n = cells.length === 1 ? '' : `, ${shape(cells).replace(/^(\d+ x \d+)$/, '$1 cells')}`, up = S.raised(units, s), lines = run => L.walls.filter(w => w.run === run).length + 1;
+      const what = t.kind === 'saddle' ? `Pliers saddle${s.grooves ? ` for ${L.pliers}` : ''}, up to ${s.pliers} mm` : t.kind === 'own' ? (s.cols * s.rows === 1 ? 'Open tray' : Math.min(s.cols, s.rows) === 1 ? `${s.cols * s.rows} lanes` : `${s.cols} x ${s.rows} fields`) : t.kind === 'lanes' ? `${L.lanes} lanes` : t.kind === 'grid' && S.isRect(cells) ? `${lines(1)} x ${lines(0)} grid` : t.one;
+      return `${what}${n}, ${units} high${up && t.kind !== 'saddle' ? `, raised ${up}` : ''}${s.turn ? ', turned' : ''}`;
+    }
+    /* Everything of a design that can be printed: [{key, kind, name, fil, n, args (for shapes.js), spots: where it stands, [column, row] of its first cell}] */
+    function pieces(d) {
+      const out = new Map(), add = ({ spot, ...q }) => { const o = out.get(q.key); if (o) { o.n++; o.spots.push(spot); } else out.set(q.key, { ...q, n: 1, spots: [spot] }); };
+      if (d.plate !== 'none') {
+        const p = parts(d), side = { l: 'left', r: 'right', f: 'front', b: 'back' };
+        p.list.forEach(([x, y, a, b], i) => { const j = p.joins[i]; add({ key: `base|${a}x${b}|${d.plate}${j && `|${j}`}`, kind: 'base', name: `Base ${a} x ${b}${d.plate === 'screws' ? ', for screws' : ''}${j && `, keys ${[...j].map(k => side[k]).join(', ')}`}`, fil: 3, args: [a, b, d.plate === 'screws', j], spot: [x, y] }); });
+        for (const spot of p.keys) add({ key: 'key', kind: 'key', name: 'Key between two parts of the base', fil: 3, args: [], spot });
+      }
+      for (const b of d.boxes) {
+        const cells = near(b.cells), [a] = S.range(b.cells, 0), [c] = S.range(b.cells, 1), rs = rooms(b).map(r => r.cells.map(q => [q[0] - a, q[1] - c]).sort((p, q) => p[1] - q[1] || p[0] - q[0])).sort((p, q) => p[0][1] - q[0][1] || p[0][0] - q[0][0]);
+        const how = rs.length === cells.length || cells.length === 1 ? '' : rs.length === 1 ? ', no walls inside' : `, ${rs.length} spaces`;
+        add({ key: `box|${rs.map(r => r.map(id).join(' ')).join('/')}|${b.units}`, kind: 'box', name: `Box ${shape(cells)}, ${b.units} high${how}`, fil: 1, args: [cells, b.units, rs], spot: [a, c], big: tooBig(d, b.cells) });
+      }
+      for (const b of d.boxes) for (const r of rooms(b)) if (r.spec) {
+        const cells = near(r.cells), s = plain(cells, b.units, r.spec, d.click); add({ key: `insert|${cells.map(id).join(' ')}|${b.units}|${JSON.stringify(s)}`, kind: 'insert', name: insertName(cells, b.units, s), fil: 2, args: [cells, b.units, s], big: tooBig(d, r.cells), spot: [S.range(r.cells, 0)[0], S.range(r.cells, 1)[0]] });
+      }
+      return [...out.values()];
+    }
+    /* What is printed: the pieces with the number wanted; not what is larger than the printer */
+    const chosen = (d, list) => list.map(q => ({ ...q, n: d.want[q.key] ?? q.n })).filter(q => q.n && !q.big);
+    /* What decides time and weight of a piece: its zones [{z0, z1, a...}] in mm; one layer takes q0 + the sum of the areas (or lengths) times their factors in P.times */
+    function zones(q, m) {
+      const top = m.size[2];
+      if (q.kind === 'base' || q.kind === 'key') return [{ z0: 0, z1: top, base: m.volume / top }];
+      if (q.kind === 'box') {
+        const [cells, , rs] = q.args, sum = (list, f) => list.reduce((s, c) => s + f(c), 0), out = sum(cells, c => AROUND.filter(d => !has(cells, [c[0] + d[0], c[1] + d[1]])).length) * 42, mid = pairs(cells).filter(([a, b]) => !rs.some(r => has(r, a) && has(r, b))).length * 42;
+        return [{ z0: 0, z1: 5.6, foot: cells.length }, { z0: 5.6, z1: top, out, mid }];
+      }
+      const [cells, units, s] = q.args, L = S.layout(cells, s), up = S.raised(units, s) * 7, area = cells.length * 1764 - corner(cells), low = S.floorOf(cells, s), list = [{ z0: 0, z1: low, floor: area }]; if (up) list.push({ z0: low, z1: low + up, block: area });
+      const rest = m.volume - area * (low + up); if (rest > 1) list.push({ z0: low + up, z1: top, ...(L.ridges ? { ridge: rest / (top - low - up) } : { walls: rest / (top - low - up), [L.size[0] < 10 ? 'thin' : 'thick']: crossings(cells, L) }) });
+      return list;
+    }
+    const crossings = (cells, L) => { const on = c => has(cells, c), at = v => Math.round(v / 42); return L.walls.filter(w => w.run).reduce((n, a) => n + L.walls.filter(b => !b.run && a.at > b.from && a.at < b.to && on([at(a.at), at(b.at)])).length, 0); };
+    const corner = cells => { const l = S.outline(cells, S.BODY); let a = 0; for (const p of l) p.forEach((q, i) => { const n = p[(i + 1) % p.length]; a += (q[0] * n[1] - n[0] * q[1]) / 2; }); return cells.length * 1764 - a; };
+    const grams = (zs, fil, P) => P.heavy[fil - 1] * zs.reduce((s, z) => s + (z.z1 - z.z0) * Object.entries(P.times.g).reduce((t, [k, v]) => t + (z[k] || 0) * v, 0), 0);
+    const secs = (z, fil, P) => P.times.each[like(fil)] + Object.entries(P.times.s).reduce((t, [k, v]) => t + (z[k] || 0) * v, 0);
+    /* A plate: every layer takes as long as its lines, at least the time a layer of this filament needs to cool (P.least: measured, and its setting), but the nozzle goes slower only down to a limit (times.most). zs = the zones of each piece on it */
+    function minutes(zs, fil, P) {
+      if (!zs.length) return 0; let s = P.times.start; const cuts = [...new Set(zs.flat().flatMap(z => [z.z0, z.z1]))].sort((a, b) => a - b);
+      for (let i = 0; i + 1 < cuts.length; i++) { const mid = (cuts[i] + cuts[i + 1]) / 2; const own = zs.flat().filter(z => z.z0 < mid && z.z1 > mid).reduce((t, z) => t + secs(z, fil, P), 0); s += (cuts[i + 1] - cuts[i]) / .2 * Math.max(own, Math.min(P.least[fil - 1][0], own * (P.times.most?.[like(fil)] ?? 1e9)), Math.min(P.least[fil - 1][1], own * 2.4)); }
+      return s * P.rate[fil - 1] / 60;
+    }
+
+    // ---------- plates
+    /* Pieces in rows on a plate, from the back; the front left corner (P.corner, X1 Carbon 18 x 28), and whatever is outside P.area, belong to the printer. Returns [[index, x, y]] around the plate's centre, or null */
+    function pack(sizes, P, gap = 6) {
+      const [x0, y0, x1, y1] = P.area, deep = y1 - y0, wide = x1 - x0, W = wide - 12, list = sizes.map(([w, h], i) => ({ w, h, i })).sort((a, b) => b.h - a.h || b.w - a.w), rows = [];
+      for (const q of list) { let r = rows.find(p => p.w + gap + q.w <= W && q.h <= p.h + .1); if (!r) rows.push(r = { w: -gap, h: q.h, items: [] }); r.items.push([q.i, r.w + gap + q.w / 2]); r.w += gap + q.w; }
+      const H = rows.reduce((s, r) => s + r.h + gap, -gap), w = Math.max(...rows.map(r => r.w)); if (w > W + 8 || H > deep - 4) return null;
+      const front = (deep - H) / 2, [cx, cy] = P.corner || [0, 0]; let up = 0; if (P.corner && (wide - w) / 2 < cx + 2 && front < cy + 2) { up = Math.min(front - 2, cy + 2 - front); if (front + up < cy + .5) return null; }          // too close to that corner: further back
+      const ox = (x0 + x1 - P.bed[0]) / 2, oy = (y0 + y1 - P.bed[1]) / 2; let y = H / 2 + up; const out = []; for (const r of rows) { for (const [i, x] of r.items) out.push([i, x - r.w / 2 + ox, y - r.h / 2 + oy]); y -= r.h + gap; }
+      return out;
+    }
+    /* list = pieces with {mesh, zones}. Bases together, boxes of one height together, inserts together, as long as they fit and stay under D.hours. Keys lie in the openings of the bases, two in a cell; spots = the parts of the base on this plate; keys without such a place get plates of their own. */
+    function plates(list, P) {
+      const out = [], open = [], KINDS = ['base', 'box', 'insert', 'key'], all = list.flatMap(q => Array.from({ length: q.n }, (_, i) => q.kind === 'base' ? { ...q, spot: q.spots?.[i] } : q)), size = q => [q.mesh.size[0], q.mesh.size[1]], based = all.some(q => q.kind === 'base'), keys = based ? all.filter(q => q.kind === 'key') : [];
+      const lay = l => { for (const q of l.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.mesh.size[2] - a.mesh.size[2] || b.mesh.size[1] - a.mesh.size[1])) {
+        const room = o => { if (o.no.has(q.key)) return false; const ok = (o.kind !== 'box' || Math.abs(o.high - q.mesh.size[2]) < .1) && minutes([...o.items.map(i => i.zones), q.zones], q.fil, P) <= D.hours * 60 && pack([...o.items, q].map(size), P); if (!ok) o.no.add(q.key); return ok; };          // a plate only gets fuller: what didn't fit once never will
+        const p = open.find(o => o.kind === q.kind && room(o)); if (p) p.items.push(q); else { const o = { kind: q.kind, high: q.mesh.size[2], items: [q], no: new Set() }; out.push(o); open.push(o); }
+      } };
+      lay(all.filter(q => q.kind !== 'key' || !based)); const places = out.reduce((s, o) => o.kind === 'base' ? s + o.items.reduce((t, i) => t + 2 * i.args[0] * i.args[1], 0) : s, 0); if (keys.length > places) lay(keys.splice(places));
+      const from = o => Math.min(...o.items.map(q => q.spot ? q.spot[1] * 1000 + q.spot[0] : 1e6)), bases = out.filter(o => o.kind === 'base').sort((p, q) => from(p) - from(q));          // plates of the base in the order of its parts: from the front, left to right
+      return [...bases, ...out.filter(o => o.kind !== 'base')].map(o => {
+        const fil = o.items[0].fil, items = pack(o.items.map(size), P).map(([i, x, y]) => [o.items[i].key, x, y]), zones = o.items.map(i => i.zones); let g = o.items.reduce((s, i) => s + grams(i.zones, fil, P), 0);
+        if (o.kind === 'base') { const spots = pack(o.items.map(size), P).flatMap(([i, x, y]) => { const [a, b] = o.items[i].args; return Array.from({ length: a * b }, (_, k) => [x + (k % a - (a - 1) / 2) * 42, y + (Math.floor(k / a) - (b - 1) / 2) * 42]); }); for (const dy of [4, -4]) for (const [x, y] of spots) { const q = keys.pop(); if (!q) break; items.push([q.key, x, y + dy]); zones.push(q.zones); g += grams(q.zones, fil, P); } }
+        return { name: `${{ base: 'Base', box: 'Box', insert: 'Inserts', key: 'Keys' }[o.kind]} - ${P.fil[fil - 1].name}`, kind: o.kind, fil, min: minutes(zones, fil, P), g, items, ...(o.kind === 'base' && { spots: o.items.map(q => q.spot).filter(Boolean) }) };
+      });
+    }
+    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, pack, plates, order, pairs };
+  };
+})(typeof module === 'object' ? module.exports : window);

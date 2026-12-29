@@ -1,0 +1,181 @@
+{
+ "note": "Sizes in mm, read by src/shapes.js. The Gridfinity part follows gridfinity.xyz/specification.",
+ "gridfinity": {
+  "grid": 42.0,
+  "gap": 0.5,
+  "unit": 7.0,
+  "corner_r": 3.75,
+  "foot": [
+   [
+    2.95,
+    0.0
+   ],
+   [
+    2.15,
+    0.8
+   ],
+   [
+    2.15,
+    2.6
+   ],
+   [
+    0.0,
+    4.75
+   ]
+  ]
+ },
+ "key": {
+  "neck": 2.0,
+  "shoulder": 1.45,
+  "tip": 2.4,
+  "tooth": 2.16,
+  "wall": 1.03,
+  "reach": 10.0,
+  "round": 0.25,
+  "thick": 2.2,
+  "depth": 2.6,
+  "play": 0.2,
+  "pull": 0.1,
+  "back": 0.15,
+  "bevel": 0.15,
+  "slit": 0.64,
+  "slit_from": 4.0,
+  "rib": 0.33,
+  "rib_at": 8.0,
+  "slope": 0.9,
+  "slope_high": 0.8,
+  "pry": 1.2,
+  "mouth": 0.4,
+  "note": "holds two parts of a base together, pushed in from below where the bars cross; the same key for both kinds of base. wall: 0.83 left beside the pocket = two lines. shoulder - play - back = 1.1: the edge that holds the key, wide enough for a line out and back, also with the 0.6 nozzle. back: the parts end this much before the grid line. pull: the teeth of the key stand this much closer, so a joint opens 0.5 at most. tooth: the teeth of the key end here, so they never touch the end of the pocket. play, back: room for prints that come out up to 0.1 fatter on every side. slit: two springy ends; ribs 0.13 larger than the pocket press them together and keep the key in. slope: both ends, for a small screwdriver"
+ },
+ "box": {
+  "wall": 1.2,
+  "floor": 5.6,
+  "push_hole_d": 20.0,
+  "rim_bevel_in": 0.4,
+  "rim_bevel_out": 0.3,
+  "screw_hole": {
+   "d": 2.8,
+   "depth": 4.8,
+   "from_cell_centre": 13.0,
+   "note": "M3 cuts its own thread; standard place, one in each outer corner of the box"
+  }
+ },
+ "insert": {
+  "play_per_side": 0.2,
+  "bottom": 0.6,
+  "bottom_open": 1.4,
+  "bottom_note": "3 layers of 0.2; 1.4 only where no wall crosses the push-out hole and the finger would press on the bare floor",
+  "wall": 1.2,
+  "wall_grid": 0.84,
+  "wall_grid_up_to_slot": 10.0,
+  "end_wall": 0.84,
+  "half_lane": 6.0,
+  "below_rim": 3.0,
+  "bottom_bevel": 0.4
+ },
+ "click": {
+  "below_rim": 10.0,
+  "groove_depth": 0.4,
+  "groove_flat_below": 0.8,
+  "groove_flat_above": 0.35,
+  "bump_flat": 0.6,
+  "bump_ramp_in": 1.2,
+  "bump_width": 2.0,
+  "bump_on_slot_side": true,
+  "firm": {
+   "bump_out": 0.55,
+   "bump_ramp_out": 0.55
+  },
+  "extra": {
+   "bump_out": 0.6,
+   "bump_ramp_out": 0.6
+  },
+  "note": "The bumps of an insert snap into a groove of the box. More than 0.60 would jam: groove to groove is 39.9"
+ },
+ "slots": {
+  "25-slots": {
+   "kind": "grid",
+   "slot": 7.148
+  },
+  "16-slots": {
+   "kind": "grid",
+   "slot": 9.145
+  },
+  "9-slots": {
+   "kind": "grid",
+   "slot": 12.233
+  },
+  "4-slots": {
+   "kind": "grid",
+   "slot": 18.95
+  },
+  "5-lanes": {
+   "kind": "lanes",
+   "slot": 6.86
+  },
+  "3-lanes": {
+   "kind": "lanes",
+   "slot": 12.233
+  },
+  "half-and-half": {
+   "kind": "half",
+   "slot": 9.145,
+   "wide_lane": 11.9
+  },
+  "own": {
+   "kind": "own"
+  },
+  "saddle": {
+   "kind": "saddle"
+  }
+ },
+ "saddle": {
+  "pliers": [
+   100,
+   130,
+   160
+  ],
+  "ridge_less_than_pliers": 33.5,
+  "ridge_bottom": 30.0,
+  "ridge_top": 6.4,
+  "bump_width": 8.0,
+  "cells_across": 2,
+  "plier_width": 15.0,
+  "wave_height": 4.0,
+  "wave_share": 0.2,
+  "note": "Pliers hang over a ridge; their handles end 1.5 above the floor"
+ },
+ "base": {
+  "opening": [
+   [
+    2.85,
+    0.0
+   ],
+   [
+    2.15,
+    0.7
+   ],
+   [
+    2.15,
+    2.5
+   ],
+   [
+    0.0,
+    4.65
+   ]
+  ],
+  "height": 4.4,
+  "corner_r": 4.0,
+  "floor": 2.4,
+  "bottom_bevel": 0.4,
+  "pad": 5.2,
+  "pad_r": 4.0,
+  "screw": {
+   "d": 3.4,
+   "head_d": 6.6,
+   "recess": 0.2,
+   "note": "M3 x 6 countersunk (ISO 10642), from below; 3.8 of it in the box, whose hole is 4.8 deep"
+  }
+ }
+}
