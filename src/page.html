@@ -100,6 +100,11 @@ section+section{margin-top:15px}
 .free path{stroke:none}
 .free:hover rect{stroke:#8a8a8a;fill:#262626}
 .free:hover path{stroke:#c9c9c9}
+.grip path.bar{fill:none;stroke:#7d7d7d;stroke-linecap:round;stroke-linejoin:round}
+.grip path.hit{fill:none;stroke:transparent}
+.grip.of-base:hover path.bar,.grip.of-base:focus-visible path.bar{stroke:#f0f0f0}
+.grip.up{cursor:nesw-resize}
+.grip.down{cursor:nwse-resize}
 .knob circle{fill:#f0f0f0;stroke:#1f1f1f}
 .knob path{stroke:#1f1f1f;fill:none;stroke-linecap:round}
 .knob.away circle{fill:#1f1f1f;stroke:#f0f0f0}
@@ -116,7 +121,7 @@ section+section{margin-top:15px}
 .seam.x{cursor:ew-resize}
 .seam.y{cursor:ns-resize}
 .seam rect.bar{fill:#f0f0f0;stroke:#1f1f1f}
-.seam:hover .cut,.seam:focus-visible .cut{stroke-dasharray:none}
+.seam:hover .cut,.seam:focus-visible .cut{stroke:#fff}
 .cutcell{cursor:crosshair}
 .cutcell rect{fill:rgba(0,0,0,.34)}
 .cutcell:hover rect{fill:rgba(255,255,255,.16)}
@@ -164,7 +169,20 @@ select:focus-visible,input.field:focus-visible{outline:2px solid var(--text);out
 .say.warn:empty{display:none}
 .tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 2px 6px;display:flex;flex-direction:column;align-items:center;text-align:center;font-size:12px;line-height:1.2;color:var(--text)}
-.tile svg{width:38px;height:38px;display:block;margin:0 auto 5px}
+.tile small{font-size:11.5px;color:var(--muted);margin-top:auto;padding-top:2px}
+/* half and half: one line per half, and the wall between them */
+.half{flex:0 0 100%;display:grid;grid-template-columns:44px auto 1fr;gap:3px 12px;align-items:center}
+.half b{color:var(--text);font-weight:600;font-size:14px}
+.half .two{display:flex;gap:14px}
+.half .step button{width:28px;height:28px}
+.half .say{grid-column:2/-1;margin:0;font-size:13px}
+.between{flex:0 0 100%;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;font-size:14px;color:var(--muted)}
+.between input{width:100%;accent-color:var(--text);margin:0;cursor:ew-resize}
+.between span{white-space:nowrap}
+.list small{display:block;font-size:13px;color:var(--muted)}
+.list label.off small{color:#6d6d6d}
+#saved{color:var(--dim);font-size:13px;white-space:nowrap}
+.tile svg{width:35px;height:35px;display:block;margin:0 auto 4px}
 .tile:hover:not(:disabled){border-color:var(--line2)}
 .tile[aria-pressed=true]{border-color:var(--text);background:var(--surface2)}
 .tile:disabled{opacity:.38;cursor:default}
@@ -218,7 +236,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
 </head>
 <body>
 <div class="app">
-  <header><h1>Organizer builder</h1><p>Lay out boxes on a base, fill them, get the print file.<a id="source" hidden>Source code</a></p><button class="small" id="undo">Undo</button><button class="small" id="redo">Redo</button><button class="small" id="clear">Start empty</button></header>
+  <header><h1>Organizer builder</h1><p>Lay out boxes on a base, fill them, get the print file.<a id="source" hidden>Source code</a></p><span id="saved"></span><button class="small" id="undo">Undo</button><button class="small" id="redo">Redo</button><button class="small" id="clear">Start empty</button></header>
   <aside class="left">
     <section><h2><span>From above</span><div class="zoom" id="zoom" hidden><button class="small" id="zoomout" aria-label="Plan smaller" title="Smaller">−</button><button class="small" id="zoomin" aria-label="Plan larger" title="Larger">+</button></div><div class="seg" id="mode" role="group" aria-label="What to change on the plan"></div></h2>
       <div class="plan" id="planbox"><div class="pane" id="pane"><svg id="plan" role="group" aria-label="Base with boxes"></svg></div><div class="sizes"><div class="step" id="widestep"></div><div class="step" id="deepstep"></div><span id="basesize"></span></div></div>
@@ -233,7 +251,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
   <aside class="right">
     <div id="nobox"><h2><span id="notitle"></span></h2><p class="big" id="notext"></p><ul class="parts" id="partlist"></ul><div class="opts" id="partopts"></div></div>
     <div id="hasbox">
-      <section><h2><span id="boxname"></span><button class="small" id="copy">Copy</button><button class="small" id="remove">Remove</button></h2>
+      <section><h2><span id="boxname"></span><button class="small" id="copy">Copy</button><button class="small" id="remove">Remove</button></h2><p class="say" id="boxsize" style="margin:-4px 0 9px"></p>
         <div class="seg" id="units" role="group" aria-label="Height of the box"></div>
         <div class="opts" id="wallopts"></div></section>
       <section><h2><span id="spacename"></span></h2><div class="tiles" id="tiles"></div><p class="say" id="use"></p><div class="opts" id="opts"></div></section>
@@ -269,30 +287,41 @@ const M = await Module({ wasmBinary: bytes(D.wasm) }); M.setup(); delete D.wasm;
 const G = window.organizerShapes(M, D.geom), L = window.organizerDesign(G, D), O = window.organizer, TYPE = Object.fromEntries(D.types.map(t => [t.key, t])), MM = D.geom;
 const time = m => { m = Math.max(5, Math.round(m / 5) * 5); const h = Math.floor(m / 60); return h >= 10 ? `${Math.round(m / 60)} h` : `${h ? h + ' h ' : ''}${m % 60 ? m % 60 + ' min' : ''}`.trim(); };
 
-// ---------- the design, its history, and where it is kept: in the address (bookmark = saved design) and in this browser
-const EMPTY = { base: [4, 4], ...L.printing(), plate: 'screws', click: 'firm', want: {}, boxes: [] }, START = L.clean({ ...EMPTY, boxes: [        // the example the page opens with
+// ---------- the design, its history, and where it is kept
+/* d       the design: kept after every change, in this browser and in the address (bookmark = saved design). Undo and Redo change it, as long as the page is open
+   sel     what is chosen on the plan: not kept
+   want    what is left out or printed more often: only as long as the print window is open; it always opens with everything chosen
+   click, lay  settings of the print window: kept with the design, but Undo leaves them alone, because nobody sees them change behind a closed window
+   look    the picture (surroundings, colours), mine = own printers and filaments: kept in this browser, whatever the design */
+const EMPTY = L.clean({ base: [4, 4], plate: 'screws', boxes: [] }), START = L.clean({ ...EMPTY, boxes: [        // the example the page opens with
   { cells: [[2, 2], [3, 2], [2, 3], [3, 3]], units: 15, open: [], fill: { '2,2': { type: '25-slots' }, '3,2': { type: '25-slots' }, '2,3': { type: '25-slots' }, '3,3': { type: '25-slots' } } },
   { cells: [[2, 0], [3, 0], [2, 1], [3, 1]], units: 10, open: ['2,0,x', '2,1,x', '2,0,y', '3,0,y'], fill: { '2,0': { type: 'saddle', pliers: 130 } } }, { cells: [[0, 2]], units: 15, open: [], fill: { '0,2': { type: '3-lanes' } } },
   { cells: [[0, 1]], units: 10, open: [], fill: { '0,1': { type: '9-slots' } } }, { cells: [[1, 1]], units: 10, open: [], fill: { '1,1': { type: '9-slots' } } }, { cells: [[0, 0], [1, 0]], units: 10, open: ['0,0,x'], fill: { '0,0': { type: 'own', cols: 1, rows: 2 } } }] });
-let d = START, sel = { box: 0, cell: [2, 3] }, past = [], ahead = [], said = null;
-const KEEP = 'organizer-builder-2';
-function load() {
-  let raw = null; try { raw = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch { /* no design in the address */ }
-  if (!raw) try { raw = JSON.parse(localStorage.getItem(KEEP)); } catch { /* storage switched off */ }
-  if (raw) d = L.clean(raw); choose();
+let d = START, sel = { box: 0, cell: [2, 3] }, past = [], ahead = [], said = null, want = {};
+const KEEP = 'organizer-builder-2', sound = raw => raw && typeof raw === 'object' ? { ...L.clean(raw), want: {} } : null, alikes = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* The design in the address counts first, then the one of last time. When both are there and differ (a link or a bookmark was opened), Undo brings back the other one: nothing is lost */
+function load(first) {
+  let link = null, last = null; try { link = sound(JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch { /* no design in the address */ }
+  try { last = sound(JSON.parse(localStorage.getItem(KEEP))); } catch { /* storage switched off, or something else in it */ }
+  const now = link ?? last ?? d, was = first ? last : d; let other = false; if (was && !alikes(sound(was), now)) { past.push([was, { box: 0, cell: null }]); ahead = []; other = true; } d = now; choose(); return other;
 }
 function choose() { const b = d.boxes[sel.box] ?? d.boxes[sel.box = d.boxes.length - 1]; if (!b) { sel = { box: -1, cell: null }; return; } if (!sel.cell || !L.has(b.cells, sel.cell)) sel.cell = L.order(b.cells)[0]; }
-function keep() { const t = JSON.stringify(d); history.replaceState(null, '', '#' + encodeURIComponent(t)); try { localStorage.setItem(KEEP, t); } catch { /* storage switched off */ } }
+let again = 0; function address() { clearTimeout(again); try { history.replaceState(null, '', '#' + encodeURIComponent(JSON.stringify(d))); } catch { again = setTimeout(address, 3000); } }          // some browsers allow only so many changes of the address in a while: then a little later
+function keep() {
+  address(); let ok = true; try { localStorage.setItem(KEEP, JSON.stringify(d)); } catch { ok = false; }
+  $('#saved').textContent = ok ? 'Saved in this browser' : 'Not saved: bookmark this page'; $('#saved').title = `${ok ? 'Every change is saved at once and is here again next time. ' : 'This browser keeps nothing. '}The address of the page holds the whole design: bookmark it to keep this version, or send it to somebody.`;
+}
 const P = () => L.who(d);
 /* Colours of the pieces */
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hex = l => '#' + l.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join(''), mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
 const lum = c => rgb(c).reduce((s, v, i) => s + [.2126, .7152, .0722][i] * (v / 255) ** 2.2, 0), dark = c => (lum(c) + .05) / .066 < 1.9, BOX = () => d.fil[0].c, INS = () => d.fil[1].c, FOOT = () => d.fil[2].c, TONE = { box: BOX, insert: INS, base: FOOT }, reddish = c => Math.hypot(...rgb(c).map((v, i) => v - rgb('#ef3b46')[i])) < 120, bright = (c, k) => dark(c) ? c : mix(c, '#ffffff', k);
-function change(next, s, limit = false) { said = null; showMost = limit; if (JSON.stringify(next) === JSON.stringify(d)) { if (s) sel = s; choose(); show(); return; } past.push([d, sel]); if (past.length > 200) past.shift(); ahead = []; d = next; if (s) sel = s; choose(); show(); }
-function step(from, to) { if (drag) return; const p = from.pop(); if (!p) return; said = null; showMost = false; to.push([d, sel]); [d, sel] = p; sel = { ...sel }; choose(); show(); }
+function change(next, s) { said = null; if (JSON.stringify(next) === JSON.stringify(d)) { if (s) sel = s; choose(); show(); return; } past.push([d, sel]); if (past.length > 200) past.shift(); ahead = []; d = next; if (s) sel = s; choose(); show(); }
+function step(from, to) { if (drag) return; const p = from.pop(); if (!p) return; said = null; to.push([d, sel]); const { click, lay } = d; [d, sel] = p; d = { ...d, click }; if (lay) d.lay = lay; else delete d.lay; sel = { ...sel }; choose(); show(); }
 const setBox = (b, cell = sel.cell) => change({ ...d, boxes: d.boxes.map((q, i) => i === sel.box ? b : q) }, { box: sel.box, cell });
 let undoable = true, quiet = 0; const tell = (text, undo = true) => { said = text; undoable = undo; hint(); clearTimeout(quiet); quiet = setTimeout(() => { if (said === text) { said = null; hint(); } }, 9000); };                     // what was just taken away, with Undo next to it
 const box = () => d.boxes[sel.box], room = () => L.roomOf(box(), sel.cell);
-function setSpec(spec, cells = room().cells) { const fill = { ...box().fill }; for (const c of cells) { if (spec) fill[L.id(c)] = { ...spec }; else delete fill[L.id(c)]; } setBox({ ...box(), fill }); }
+const filledWith = (spec, cells = room().cells) => { const fill = { ...box().fill }; for (const c of cells) { if (spec) fill[L.id(c)] = { ...spec }; else delete fill[L.id(c)]; } return { ...box(), fill }; }, setSpec = (spec, cells) => setBox(filledWith(spec, cells));
+const mm2 = (w, h) => `${w * CELL} × ${h * CELL} mm`, both = (w, h) => `${w} × ${h} cells, ${mm2(w, h)}`;          // every size is shown both ways
 
 // ---------- the plan
 const path = loops => loops.map(l => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${(-y).toFixed(2)}`).join('L') + 'Z').join('');
@@ -311,35 +340,40 @@ function inside(cells, spec, colour) {                              // an insert
   return `<clipPath id="${id}"><path d="${path(G.outline(cells, G.BODY))}"/></clipPath><g clip-path="url(#${id})" fill="${colour}">${q}</g>`;
 }
 /* Everything that can be added can be taken away in the same place:
-   box: click or drag over free cells <-> x on its corner, drag it off the base, Delete · side of a box: pull out <-> push in · one cell: + <-> - on the chosen cell · wall: a click <-> a click · base: pull or + <-> push or - */
-const ROOM = 380, TOP = 20, SIDE = 20; let HIGH = 304;                   // the plan in screen pixels, with room for the grips of the base
-let mode = 'boxes', spot1 = [0, 0], showMost = false;                // the plan changes the boxes, or the parts of the base; the part last touched (one of its cells); the printer's limit also among the boxes, after a printer is chosen
+   box: click or drag over free cells <-> x on its corner, drag it off the base, Delete · side of a box: pull out <-> push in · one cell: + <-> - on the chosen cell · wall: a click <-> a click · base: pull a side or a corner, or + <-> push it, or - */
+const ROOM = 380, TOP = 18, SIDE = 17; let HIGH = 304;                   // the plan in screen pixels, with room for the grips of the base all around
+let mode = 'boxes', spot1 = [0, 0], peek = null;                     // the plan changes the boxes, or the parts of the base; the part last touched (one of its cells); a design only shown while a slider is pulled
 let reveal = () => { }, seen3 = '', px = 1, unit = 1, zoom = 1, drag = null, plateOf = new Map();    // px = mm per screen pixel, unit = pixels per cell; which plate a part of the base is printed on: 'column,row' of its first cell -> number
 const HINT = {
-  free: 'New box: click for one cell, drag for more.', cell: 'Drag the box to move it, onto another to change places, or off the base to remove it.', grip: 'Pull or push this side to make the box larger or smaller. A click adds one row.',
-  wall: 'Click to take this wall out: two spaces become one.', open: 'Click to put this wall back.', add: 'Add this cell to the box.', less: 'Take this cell away from the box.', kill: 'Remove this box.', base: 'Pull or push to change the size of the base.',
-  seam: 'The base is cut here. Drag the line to move it.', cutline: 'Drag this line to move it, click it to remove it.', cutcell: 'Drag over cells: they become one part.' };
+  free: 'New box: click for one cell, drag for more.', cell: 'Drag the box to move it, onto another to change places, or off the base to remove it.', grip: 'Pull or push this side to make the box larger or smaller. A click adds one row.', edge: 'Pull or push this corner to change both sides of the box.', middle: 'Pull this wall: one half gets larger, the other smaller.',
+  wall: 'Click to take this wall out: two spaces become one.', open: 'Click to put this wall back.', add: 'Add this cell to the box.', less: 'Take this cell away from the box.', kill: 'Remove this box.', base: 'Pull or push any side or corner to change the size of the base.',
+  seam: 'One printed part ends here, the next begins. Drag the line to move it.', cutline: 'Drag this line to move it, click it to remove it.', cutcell: 'Drag over cells: they become one part.' };
 function hint(over) {                                                // one line under the plan: what is under the mouse, what happened, or what can be done
-  const cutting = mode === 'base', idle = cutting ? d.base[0] * d.base[1] === 1 ? 'One cell: nothing to cut.' : L.parts(d).n > 1 ? '<b>Drag over cells</b> to draw a part. <b>Drag</b> a dashed line to move it, <b>click</b> it to remove it.' : 'One part. <b>Drag over cells</b> to cut it.' : null;
-  const text = drag ? drag.say : said ?? (over ? HINT[over] : idle ?? (d.boxes.length ? '<b>Move</b> a box by dragging it, <b>remove</b> it with × or by dragging it off the base. Pull a white bar for its <b>size</b>.' : 'Click a free cell, or drag over several, to make a box.'));
+  const cutting = mode === 'base', idle = cutting ? d.base[0] * d.base[1] === 1 ? 'One cell: nothing to cut.' : L.parts(d).n > 1 ? '<b>Drag over cells</b> to draw a part. <b>Drag</b> a red line to move it, <b>click</b> it to remove it.' : 'One part. <b>Drag over cells</b> to cut it.' : null;
+  const text = drag ? drag.say : peek ? peek.say : said ?? (over ? HINT[over] : idle ?? (d.boxes.length ? '<b>Move</b> a box by dragging it, <b>remove</b> it with × or by dragging it off the base. Pull a white bar or corner for its <b>size</b>.' : 'Click a free cell, or drag over several, to make a box.'));
   $('#hint').innerHTML = text || ''; $('#hintundo').hidden = !(said && undoable && !drag); $('#auto').hidden = !cutting || !d.split || !$('#hintundo').hidden;
 }
 const round = () => Math.min(8.5, Math.max(5.5, unit * .17));          // the round buttons, in screen pixels
 const knob = (x, y, kind, act, name, what = '') => { const r = round() * px, a = r * .42, k = r * .32; return `<g class="knob ${kind === '+' ? 'add' : 'away'}" ${act} tabindex="0" role="button" aria-label="${name}">${what && `<path class="what" d="${what}"/>`}<circle cx="${x}" cy="${-y}" r="${r}" stroke-width="${1.6 * px}"/><path d="${kind === '×' ? `M${x - k} ${-y - k}l${2 * k} ${2 * k}m0 ${-2 * k}l${-2 * k} ${2 * k}` : `M${x - a} ${-y}h${2 * a}${kind === '+' ? `M${x} ${-y - a}v${2 * a}` : ''}`}" stroke-width="${1.8 * px}"/><circle cx="${x}" cy="${-y}" r="${r * 1.4}" style="fill:transparent;stroke:none"/></g>`; };
 const grip = (x, y, a, act, name, of = '', long = 20) => { const w = (a ? long : 5) * px, h = (a ? 5 : long) * px, u = (a ? long + 8 : 17) * px, v = (a ? 17 : long + 8) * px; return `<g class="grip ${a ? 'y' : 'x'} ${of}" ${act} tabindex="0" role="button" aria-label="${name}"><rect class="hit" x="${x - u / 2}" y="${-y - v / 2}" width="${u}" height="${v}"/><rect class="bar" x="${x - w / 2}" y="${-y - h / 2}" width="${w}" height="${h}" rx="${2.5 * px}" stroke-width="${px}"/></g>`; };
-/* The most the printer prints in one piece, as a red outline around a part, a little outside of it */
-let labels = [];                                                     // where the texts on the parts are
+/* The corner of the base: a bracket around it; sx, sy = to which side */
+const bracket = (x, y, sx, sy, act, name) => { const l = 13 * px, p = `M${x - sx * l} ${-y}H${x}V${-y + sy * l}`; return `<g class="grip ${sx === sy ? 'up' : 'down'} of-base" ${act} tabindex="0" role="button" aria-label="${name}"><path class="hit" d="${p}" stroke-width="${17 * px}"/><path class="bar" d="${p}" stroke-width="${5 * px}"/></g>`; };
+/* The corner of a box: a small square on it */
+const handle = (x, y, sx, sy, act, name) => { const a = 8 * px, b = 17 * px; return `<g class="grip ${sx === sy ? 'up' : 'down'}" ${act} tabindex="0" role="button" aria-label="${name}"><rect class="hit" x="${x - b / 2}" y="${-y - b / 2}" width="${b}" height="${b}"/><rect class="bar" x="${x - a / 2}" y="${-y - a / 2}" width="${a}" height="${a}" rx="${1.5 * px}" stroke-width="${px}"/></g>`; };
+/* While a part is drawn or a line is pulled: the most the printer prints in one piece, dashed, a little outside of that part */
+let labels = [], planLeft = 0, planWide = 0;                         // where the texts on the parts are; where the plan lies in its pane, in pixels
 function most(D0, part, rect, back) {
   const at = c => part.list[Math.max(0, part.of(c))], m = L.limit(D0, rect ?? at(spot1.map((v, a) => Math.min(v, D0.base[a] - 1))), back); if (!m) return ['', '']; const [x, y, w, h] = m.rect, t = `Max ${m.of.join(' × ')}`, W = (t.length * 7.4 + 14) * px, H = 19 * px, o = 3 * px, X = x * CELL - 21 - o, Y = -(y + h) * CELL + 21 - o, wide = w * CELL + 2 * o, high = h * CELL + 2 * o, grip = [(D0.base[0] - 1) * 21 - 22 * px, -D0.base[1] * CELL + 21 - 16 * px, 44 * px, 12 * px];
   const places = [[X, Y - H], [X + wide - W, Y - H], [X, Y + high - H], [X + wide - W, Y + high - H], [X, Y], [X + wide - W, Y]], free = places.find(([a, b]) => ![grip, ...labels].some(q => a < q[0] + q[2] && q[0] < a + W && b < q[1] + q[3] && q[1] < b + H));          // its name only where it covers nothing else
-  return [`<rect x="${X}" y="${Y}" width="${wide}" height="${h * CELL + 2 * o}" rx="${4 * px}" fill="none" stroke="#1a1a1a" stroke-width="${5 * px}"/><rect x="${X}" y="${Y}" width="${wide}" height="${high}" rx="${4 * px}" fill="none" stroke="#ef3b46" stroke-width="${2.4 * px}"/>`, free ? `<g class="tag"><rect x="${free[0]}" y="${free[1]}" width="${W}" height="${H}" rx="${4 * px}" fill="#b3141f"/><text x="${free[0] + W / 2}" y="${free[1] + H / 2}" font-size="${12.5 * px}">${t}</text></g>` : ''];
+  return [`<rect x="${X}" y="${Y}" width="${wide}" height="${h * CELL + 2 * o}" rx="${4 * px}" fill="none" stroke="#1a1a1a" stroke-width="${5 * px}"/><rect x="${X}" y="${Y}" width="${wide}" height="${high}" rx="${4 * px}" fill="none" stroke="#fff" stroke-width="${2 * px}" stroke-dasharray="${6 * px} ${4 * px}"/>`, free ? `<g class="tag"><rect x="${free[0]}" y="${free[1]}" width="${W}" height="${H}" rx="${4 * px}" fill="#b3141f"/><text x="${free[0] + W / 2}" y="${free[1] + H / 2}" font-size="${12.5 * px}">${t}</text></g>` : ''];
 }
 function drawPlan() {
-  const D0 = drag?.next ?? d, S0 = drag?.sel ?? sel, [nx, ny] = D0.base, W = nx * CELL, H = ny * CELL, s = $('#plan'), had = s.contains(document.activeElement) ? document.activeElement.dataset.k : null; count = 0;
-  HIGH = Math.min(304, Math.max(236, innerHeight - 610)); const whole = Math.min((ROOM - SIDE) / nx, HIGH / ny, 80); if (whole >= 36) zoom = 1; else zoom = Math.max(1, Math.min(zoom, 48 / whole));
+  const D0 = drag?.next ?? peek?.next ?? d, S0 = drag?.sel ?? sel, [nx, ny] = D0.base, W = nx * CELL, H = ny * CELL, s = $('#plan'), had = s.contains(document.activeElement) ? document.activeElement.dataset.k : null; count = 0;
+  HIGH = Math.min(304, Math.max(230, innerHeight - 624)); const whole = Math.min((ROOM - 2 * SIDE) / nx, HIGH / ny, 80); if (whole >= 34) zoom = 1; else zoom = Math.max(1, Math.min(zoom, 48 / whole));
   unit = Math.min(whole * zoom, drag?.kind === 'base' ? drag.unit : 80); px = CELL / unit;          // while the base is pulled its cells keep their size
-  $('#pane').classList.toggle('zoomed', zoom > 1); $('#zoom').hidden = whole >= 36; $('#zoomout').disabled = zoom <= 1; $('#zoomin').disabled = whole * zoom > 47.9; const many = nx * ny > 400;          // many cells: one drawing for all of them
-  s.setAttribute('viewBox', `${-CELL / 2 - px} ${-H + CELL / 2 - TOP * px} ${W + (SIDE + 1) * px} ${H + (TOP + 4) * px}`); s.style.width = `${nx * unit + SIDE + 1}px`;
+  $('#pane').classList.toggle('zoomed', zoom > 1); $('#zoom').hidden = whole >= 34; $('#zoomout').disabled = zoom <= 1; $('#zoomin').disabled = whole * zoom > 47.9; const many = nx * ny > 400;          // many cells: one drawing for all of them
+  const wide = nx * unit + 2 * SIDE, spare = ROOM - wide, left = drag?.kind !== 'base' ? spare / 2 : drag.on.some(q => !q.a && q.low) ? drag.left + drag.wide - wide : drag.left; planLeft = zoom > 1 ? 0 : Math.max(0, Math.min(left, spare)); planWide = wide;          // in the middle; while a side is pulled the other one stays where it is
+  s.setAttribute('viewBox', `${-CELL / 2 - SIDE * px} ${-H + CELL / 2 - TOP * px} ${W + 2 * SIDE * px} ${H + 2 * TOP * px}`); s.style.width = `${wide}px`; s.style.marginLeft = `${planLeft}px`;
   const cellBox = c => `M${c[0] * CELL - 21} ${-c[1] * CELL - 21}h42v42h-42Z`, all = (n, m, x = 0, y = 0) => Array.from({ length: n * m }, (_, i) => [x + i % n, y + Math.floor(i / n)]), none = D0.plate === 'none', part = none ? null : L.parts(D0), cutting = mode === 'base' && !!part, b0 = cutting ? null : D0.boxes[S0.box], tones = dark(FOOT()) ? ['#2b2b2b', '#3d3d3d', '#4b4b4b', '#343434', '#545454', '#232323'] : [.3, .1, .2, .4, 0, .5].map(k => mix(FOOT(), '#000000', k)), squares = cells => cells.map(([i, j]) => `M${i * CELL - 18.4} ${-j * CELL - 18.4}h36.8v36.8h-36.8Z`).join('');
   let q = '';
   if (none) q += `<path d="${path(G.outline(all(nx, ny), 0))}" fill="none" stroke="#5c5c5c" stroke-width="${1.2 * px}" stroke-dasharray="${4 * px} ${4 * px}"/>`;
@@ -353,9 +387,11 @@ function drawPlan() {
   const seam = (e, i) => {
     const wide = Math.min(cutting ? 13 : 9, unit * (cutting ? .6 : .35)) * px, at = e.at * CELL - 21, lo = e.from * CELL - 21, hi = e.to * CELL - 21, stops = [e.from, ...part.seams.filter(s => s.a !== e.a && s.at > e.from && s.at < e.to && s.from <= e.at && s.to >= e.at).map(s => s.at), e.to], [u, v] = stops.slice(1).map((s, k) => [stops[k], s]).reduce((p, c) => c[1] - c[0] > p[1] - p[0] ? c : p), m = (u + v) / 2 * CELL - 21, [w, h] = e.a ? [20, 5] : [5, 20];
     const hit = e.a ? `x="${lo}" y="${-at - wide / 2}" width="${hi - lo}" height="${wide}"` : `x="${at - wide / 2}" y="${-hi}" width="${wide}" height="${hi - lo}"`, [cx, cy] = e.a ? [m, -at] : [at, -m];
-    return `<g class="seam ${e.a ? 'y' : 'x'}" data-seam="${i}" data-hint="${cutting ? 'cutline' : 'seam'}" data-k="seam:${e.a},${e.at},${e.from}" role="button" ${cutting ? 'tabindex="0"' : ''} aria-label="Cut between ${e.a ? 'row' : 'column'} ${e.at} and ${e.at + 1}: arrow keys move it, Enter removes it">${cutting ? dashes(e) : ''}<rect class="hit" ${hit}/>${cutting && (v - u) * unit > 34 ? `<rect class="bar" x="${cx - w / 2 * px}" y="${cy - h / 2 * px}" width="${w * px}" height="${h * px}" rx="${2.5 * px}" stroke-width="${px}"/>` : ''}</g>`;
+    return `<g class="seam ${e.a ? 'y' : 'x'}" data-seam="${i}" data-hint="${cutting ? 'cutline' : 'seam'}" data-k="seam:${e.a},${e.at},${e.from}" role="button" ${cutting ? 'tabindex="0"' : ''} aria-label="Cut between ${e.a ? 'row' : 'column'} ${e.at} and ${e.at + 1}: arrow keys move it, Enter removes it">${cutting ? cutLine(e)[1] : ''}<rect class="hit" ${hit}/>${cutting && (v - u) * unit > 34 ? `<rect class="bar" x="${cx - w / 2 * px}" y="${cy - h / 2 * px}" width="${w * px}" height="${h * px}" rx="${2.5 * px}" stroke-width="${px}"/>` : ''}</g>`;
   };
-  const dashes = e => { const o = 5 * px, end = e.a ? nx : ny, lo = e.from * CELL - 21 - (e.from ? 0 : o), hi = e.to * CELL - 21 + (e.to < end ? 0 : o), at = e.at * CELL - 21, l = e.a ? `M${lo} ${-at}L${hi} ${-at}` : `M${at} ${-lo}L${at} ${-hi}`; const k = unit < 14 ? .6 : 1; return `<path d="${l}" stroke="#1a1a1a" stroke-width="${4.4 * k * px}" pointer-events="none"/><path class="cut" d="${l}" stroke="#fff" stroke-width="${1.8 * k * px}" stroke-dasharray="${6 * k * px} ${4 * k * px}" pointer-events="none"/>`; };
+  const cutLine = e => { const o = 5 * px, end = e.a ? nx : ny, lo = e.from * CELL - 21 - (e.from ? 0 : o), hi = e.to * CELL - 21 + (e.to < end ? 0 : o), at = e.at * CELL - 21, l = e.a ? `M${lo} ${-at}L${hi} ${-at}` : `M${at} ${-lo}L${at} ${-hi}`; const k = unit < 14 ? .6 : 1; return [`<path d="${l}" stroke="#1a1a1a" stroke-width="${4 * k * px}" pointer-events="none"/>`, `<path class="cut" d="${l}" stroke="transparent" stroke-width="${2.4 * k * px}" pointer-events="none"/>`]; };
+  /* Every part that is printed in one piece has a red frame, as the red lines in the picture (white on red plastic) */
+  const frames = () => { const k = unit < 14 ? .6 : 1, o = 1.9 * k * px, c = reddish(FOOT()) ? '#fff' : '#ef3b46'; return `<g class="frames" pointer-events="none" fill="none">${part.list.map(([x, y, n, m]) => `<rect x="${x * CELL - 21 + o}" y="${-(y + m) * CELL + 21 + o}" width="${n * CELL - 2 * o}" height="${m * CELL - 2 * o}" rx="${3 * k * px}" stroke="${c}" stroke-width="${2 * k * px}"/>`).join('')}</g>`; };
   if (!cutting && many) q += `<g class="many" data-many="free" data-hint="free"><path d="${squares(all(nx, ny).filter(c => L.free(D0, c)))}" fill="#1c1c1c"/><rect x="-21" y="${21 - H}" width="${W}" height="${H}" style="fill:transparent"/><rect class="over" width="42" height="42" fill="rgba(255,255,255,.22)" visibility="hidden"/></g>`;
   if (!cutting && !many) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (L.free(D0, [i, j])) { const x = i * CELL, y = -j * CELL, a = 5 * px; q += `<g class="free" data-free="${i},${j}" data-hint="free" data-k="cell:${i},${j}" tabindex="0" role="button" aria-label="Free cell, column ${i + 1}, row ${j + 1} from the front: make a box"><rect x="${x - 18.4}" y="${y - 18.4}" width="36.8" height="36.8" rx="3" fill="#1c1c1c" stroke="#3c3c3c" stroke-width="${px}"/><path d="M${x - a} ${y}h${2 * a}M${x} ${y - a}v${2 * a}" stroke-width="${1.6 * px}"/></g>`; }
   if (part && !cutting && (!drag || drag.kind === 'seam')) q += part.seams.map(seam).join('');
@@ -367,30 +403,45 @@ function drawPlan() {
     q += '</g>';
   });
   let texts = ''; labels = []; if (cutting) for (const [x, y, n, m] of part.list) {               // size and plate of a part, as much as there is room for
-    const size = `${n} × ${m}`, no = drag ? null : plateOf.get(`${x},${y}`), [w, h] = [n * unit, m * unit], up = n < m && w < 52 && h >= 60, [long, short] = up ? [h, w] : [w, h], l = no && long >= 66 && short >= 44 ? [`Plate ${no}`, size] : long >= 54 && short >= 22 ? [size] : no && long >= 20 && short >= 16 ? [String(no)] : []; if (!l.length) continue;
+    const size = `${n} × ${m}`, no = drag ? null : plateOf.get(`${x},${y}`), [w, h] = [n * unit, m * unit], up = n < m && w < 52 && h >= 60, [long, short] = up ? [h, w] : [w, h], l = long >= 104 && short >= 62 ? [...(no ? [`Plate ${no}`] : []), size, mm2(n, m)] : no && long >= 66 && short >= 44 ? [`Plate ${no}`, size] : long >= 54 && short >= 22 ? [size] : no && long >= 20 && short >= 16 ? [String(no)] : []; if (!l.length) continue;
     const X = (x + (n - 1) / 2) * CELL, Y = -(y + (m - 1) / 2) * CELL, u = (Math.max(...l.map(t => t.length)) * 7.2 + 12) * px, v = (l.length * 16 + 5) * px;
     labels.push(up ? [X - v / 2, Y - u / 2, v, u] : [X - u / 2, Y - v / 2, u, v]); texts += `<g class="tag" pointer-events="none" ${up ? `transform="rotate(-90 ${X} ${Y})"` : ''}><rect x="${X - u / 2}" y="${Y - v / 2}" width="${u}" height="${v}" rx="${6 * px}" fill="rgba(20,20,20,.88)"/>${l.map((t, i) => `<text x="${X}" y="${Y + (i - (l.length - 1) / 2) * 16 * px}" font-size="${13 * px}" ${i ? 'style="fill:#c9c9c9;font-weight:400"' : ''}>${t}</text>`).join('')}</g>`;
   }
-  const limit = part && (cutting || showMost || !D0.split || drag?.kind === 'seam'); if (limit) q += `<g id="most" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[0]}</g>`;
-  q += texts;
-  if (part) q += part.seams.map(cutting ? seam : dashes).join('');
-  if (b0 && (!drag || drag.kind === 'side')) {
+  if (!cutting && part && part.n > 1 && (!drag || ['base', 'seam'].includes(drag.kind))) for (const [x, y, n, m] of part.list) {          // among the boxes a small label in a corner of the part, where no box stands
+    const no = drag ? null : plateOf.get(`${x},${y}`), size = `${n} × ${m}`, w = n * unit, long = q => q.length * 5.9 + 9, t = [no && `Plate ${no}: ${size}`, size].find(q => q && long(q) <= w - 8); if (!t || unit < 14) continue; const u = long(t) * px, v = 16 * px, o = 4 * px, takes = Math.ceil(u / CELL);
+    const free = [[0, 1], [1, 1], [0, 0], [1, 0]].find(([a, b]) => Array.from({ length: takes }, (_, i) => [a ? x + n - 1 - i : x + i, b ? y + m - 1 : y]).every(c => L.free(D0, c))); if (!free) continue;
+    const X = free[0] ? (x + n) * CELL - 21 - o - u : x * CELL - 21 + o, Y = free[1] ? -(y + m) * CELL + 21 + o : -y * CELL + 21 - o - v; texts += `<g class="tag" pointer-events="none"><rect x="${X}" y="${Y}" width="${u}" height="${v}" rx="${4 * px}" fill="#b3141f"/><text x="${X + u / 2}" y="${Y + v / 2}" font-size="${11.5 * px}">${t}</text></g>`;
+  }
+  const limit = part && ['seam', 'part'].includes(drag?.kind); if (limit) q += `<g id="most" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[0]}</g>`;
+  if (part && part.n > 1) q += part.seams.map(e => cutLine(e)[0]).join('') + frames(); if (cutting) q += part.seams.map(seam).join(''); q += texts;
+  const here = b => { const r = L.roomOf(b, S0.cell); if (r?.spec?.type !== 'half-and-half') return null; const Y = G.layout(r.cells, r.spec), [u, v] = G.range(r.cells, 1 - Y.across), m = (u + v) / 2 * CELL; return Y.across ? { x: m, y: Y.middle, a: 1 } : { x: Y.middle, y: m, a: 0 }; };          // where the wall between two halves lies
+  if (b0 && (!drag || ['side', 'middle'].includes(drag.kind))) {
     const b = b0, sides = L.edges(b), near = unit < 26;                  // cells too small for the round buttons: only × and the bars, the rest after zooming in
     if (!drag && !near) for (const w of L.walls(b)) {
       const up = w.a[1] !== w.b[1], x = (w.a[0] + w.b[0]) / 2 * CELL, y = (w.a[1] + w.b[1]) / 2 * CELL, l = 16, k = `${L.id(w.a)}|${L.id(w.b)}`;
       q += `<g class="wall ${w.open ? 'open' : ''}" data-wall="${k}" data-hint="${w.open ? 'open' : 'wall'}" data-k="wall:${k}" tabindex="0" role="button" aria-label="${w.open ? 'Put the wall back' : 'Take the wall out'}"><line x1="${up ? x - l : x}" x2="${up ? x + l : x}" y1="${up ? -y : -y - l}" y2="${up ? -y : -y + l}" stroke-width="${(w.open ? 1.5 : 2.4) * px}" ${w.open ? `stroke-dasharray="${3 * px} ${5 * px}"` : ''}/>`
         + `<rect class="hit" x="${up ? x - l : x - 6.5 * px}" y="${up ? -y - 6.5 * px : -y - l}" width="${up ? 2 * l : 13 * px}" height="${up ? 13 * px : 2 * l}"/></g>`;
     }
-    sides.forEach((e, i) => { const m = (e.from + e.to) / 2 * CELL, at = (e.at + e.s / 2) * CELL, now = drag?.kind === 'side'; if (now ? e.a !== drag.edge.a || e.s !== drag.edge.s : !L.pull(D0, S0.box, e, 1).done && !L.pull(D0, S0.box, e, -1).done) return; if (near && (e.to - e.from + 1) * unit < 24) return;
+    sides.forEach((e, i) => { const m = (e.from + e.to) / 2 * CELL, at = (e.at + e.s / 2) * CELL, now = drag?.kind === 'side'; if (now ? !drag.edges.some(q => q.a === e.a && q.s === e.s) : !L.pull(D0, S0.box, e, 1).done && !L.pull(D0, S0.box, e, -1).done) return; if (near && (e.to - e.from + 1) * unit < 24) return;
       q += grip(e.a ? m : at, e.a ? at : m, e.a, `data-side="${i}" data-hint="grip" data-k="side:${e.a},${e.s},${e.from}"`, `${e.a ? (e.s > 0 ? 'Back' : 'Front') : e.s > 0 ? 'Right' : 'Left'} side of the box`); });
+    const roomy = unit >= 40, two = [0, 1].map(a => [-1, 1].map(s => sides.findIndex(e => e.a === a && e.s === s)));          // the corners of a straight box: small squares, one where × does not lie
+    if (!near && G.isRect(b.cells) && (!drag || drag.edges?.length > 1)) for (const [i, sx] of [-1, 1].entries()) for (const [j, sy] of [-1, 1].entries()) {
+      const [e, f] = [two[0][i], two[1][j]], now = drag?.edges; if ((sx > 0 && sy > 0 && !roomy) || (now ? now[0].s !== sx || now[1].s !== sy : ![e, f].some(k => L.pull(D0, S0.box, sides[k], 1).done || L.pull(D0, S0.box, sides[k], -1).done))) continue;
+      q += handle((sides[e].at + sx / 2) * CELL, (sides[f].at + sy / 2) * CELL, sx, sy, `data-side="${e} ${f}" data-hint="edge" data-k="corner:${sx},${sy}"`, `${sy > 0 ? 'Back' : 'Front'} ${sx > 0 ? 'right' : 'left'} corner of the box`);
+    }
+    const half = here(b); if (half && !near && (!drag || drag.kind === 'middle')) { const { x, y, a } = half; q += grip(x, y, a, 'data-middle="1" data-hint="middle" data-k="middle"', 'The wall between the two halves'); }
     if (!drag) {
       const c = S0.cell; if (!near) for (const e of sides) { if (e.from === e.to || c[e.a] !== e.at || c[1 - e.a] < e.from || c[1 - e.a] > e.to) continue; const n = [...c]; n[e.a] += e.s; if (!L.free(d, n)) continue;        // a side of one cell is pulled instead
         const o = 21 + 15 * px; q += knob(c[0] * CELL + (e.a ? 0 : e.s * o), c[1] * CELL + (e.a ? e.s * o : 0), '+', `data-add="${L.id(n)}" data-hint="add" data-k="add:${L.id(n)}"`, 'Add this cell to the box', cellBox(n)); }
       if (b.cells.length > 1 && !near) q += knob(c[0] * CELL + 21 - round() * 1.15 * px, c[1] * CELL - 21 + round() * 1.15 * px, '−', 'data-less="1" data-hint="less" data-k="less"', 'Take this cell away from the box', cellBox(c));
-      const far = L.order(b.cells).reduce((p, q) => q[1] > p[1] || (q[1] === p[1] && q[0] > p[0]) ? q : p); const kx = far[0] * CELL + 21 + round() * .35 * px, ky = far[1] * CELL + 21 + round() * .35 * px; labels.push([kx - 10 * px, -ky - 10 * px, 20 * px, 20 * px]); q += knob(kx, ky, '×', 'data-kill="1" data-hint="kill" data-k="kill"', 'Remove this box', path(G.outline(b.cells, .25)));
+      const far = L.order(b.cells).reduce((p, q) => q[1] > p[1] || (q[1] === p[1] && q[0] > p[0]) ? q : p); const out = roomy ? -(round() + 5) * px : round() * .35 * px, kx = far[0] * CELL + 21 + out, ky = far[1] * CELL + 21 + out; labels.push([kx - 10 * px, -ky - 10 * px, 20 * px, 20 * px]); q += knob(kx, ky, '×', 'data-kill="1" data-hint="kill" data-k="kill"', 'Remove this box', path(G.outline(b.cells, .25)));
     }
   }
-  if (!drag || drag.kind === 'base') { q += grip(W - 21 + 11 * px, (ny - 1) * 21, 0, 'data-base="0" data-hint="base" data-k="base:0"', 'Right edge of the base', 'of-base', 40) + grip((nx - 1) * 21, H - 21 + 11 * px, 1, 'data-base="1" data-hint="base" data-k="base:1"', 'Back edge of the base', 'of-base', 40); }
+  if (!drag || drag.kind === 'base') {                                 // all four sides and corners: "0" = columns at the right, "-0" = at the left, "1" = rows at the back, "-1" = at the front
+    const o = 11 * px, [x0, x1, y0, y1] = [-21 - o, W - 21 + o, -21 - o, H - 21 + o], [mx, my] = [(nx - 1) * 21, (ny - 1) * 21], at = k => `data-base="${k}" data-hint="base" data-k="base:${k}"`, long = Math.min(40, unit * Math.min(nx, ny) * .5);
+    q += grip(x1, my, 0, at('0'), 'Right edge of the base', 'of-base', long) + grip(x0, my, 0, at('-0'), 'Left edge of the base', 'of-base', long) + grip(mx, y1, 1, at('1'), 'Back edge of the base', 'of-base', long) + grip(mx, y0, 1, at('-1'), 'Front edge of the base', 'of-base', long)
+      + bracket(x1, y1, 1, 1, at('0 1'), 'Back right corner of the base') + bracket(x0, y1, -1, 1, at('-0 1'), 'Back left corner of the base') + bracket(x1, y0, 1, -1, at('0 -1'), 'Front right corner of the base') + bracket(x0, y0, -1, -1, at('-0 -1'), 'Front left corner of the base');
+  }
   if (limit) q += `<g id="mosttag" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[1]}</g>`;
   if (drag?.kind === 'new') q += `<path d="${path(G.outline(drag.cells, .6))}" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="${2 * px}" pointer-events="none"/>`;
   if (drag?.ghost) { const [x, y] = drag.ghost.at; q += `<g transform="translate(${x * CELL} ${-y * CELL})" pointer-events="none"><path d="${path(G.outline(drag.ghost.cells, .6))}" fill="rgba(216,50,60,.22)" stroke="#ef3b46" stroke-width="${2 * px}" stroke-dasharray="${5 * px} ${4 * px}"/></g>`; }
@@ -401,25 +452,32 @@ function drawPlan() {
   hint();
 }
 const lostText = ({ gone, cut }) => [gone && `${gone} box${gone > 1 ? 'es' : ''} removed`, cut && `${cut} box${cut > 1 ? 'es' : ''} made smaller`].filter(Boolean).join(', ');
-function resize(a, n) {
-  const r = L.resized(d, a, n), t = lostText(r), was = L.parts(d).n; change(r.design); const now = L.parts(d).n;
-  if (t) tell(`The base is smaller: ${t}.`); else if (n > L.MOST) tell(`${L.MOST} cells are the most, ${L.MOST * CELL / 1000} m.`, false); else if (now > 1 && now !== was && !d.split && d.plate !== 'none') tell(`The base prints in ${now} parts now; the red outline is the most for one. <b>Base parts</b>, above, cuts it your way.`, false);
+/* on = [{a: 0 columns or 1 rows, n: how many, low: changed at the left or the front}] */
+const sized = on => on.reduce((r, { a, n, low }) => { const q = L.resized(r.design, a, n, low); return { design: q.design, gone: r.gone + q.gone, cut: r.cut + q.cut }; }, { design: d, gone: 0, cut: 0 });
+const same = to => { const b = box(), c = to.boxes.length === d.boxes.length ? to.boxes[sel.box] : null; if (!b || !c) return { box: -1, cell: null }; const i = b.cells.findIndex(q => L.same(q, sel.cell)); return { box: sel.box, cell: (c.cells.length === b.cells.length && c.cells[i]) || L.order(c.cells)[0] }; };          // the chosen cell, wherever it went
+const resize = (a, n) => resizeTo([{ a, n }]);
+function resizeTo(on) {
+  const r = sized(on), t = lostText(r), was = L.parts(d).n, n = Math.max(...on.map(q => q.n)), s = same(r.design); change(r.design, s.box < 0 && r.design.boxes.length ? undefined : s); const now = L.parts(d).n;
+  if (t) tell(`The base is smaller: ${t}.`); else if (n > L.MOST) tell(`${L.MOST} cells are the most, ${L.MOST * CELL / 1000} m.`, false); else if (now > 1 && now !== was && !d.split && d.plate !== 'none') tell(`The base prints in ${now} parts now, each with a red frame. <b>Base parts</b>, above, cuts it your way.`, false);
 }
 function moveBox(dx, dy) { const boxes = L.place(d, sel.box, dx, dy); if (boxes) change({ ...d, boxes }, { box: sel.box, cell: [sel.cell[0] + dx, sel.cell[1] + dy] }); return !!boxes; }
 /* The parts of the base: a cut moved with the arrow keys, or taken out */
-const sizes = l => l.map(p => `${p[2]} × ${p[3]}`), tooMuch = () => `The ${P().name} prints up to ${L.largest(d).join(' × ')} cells in one piece.`;
+const sizes = l => l.map(p => `${p[2]} × ${p[3]}`), tooMuch = () => `The ${P().name} prints up to ${both(...L.largest(d))}, in one piece.`;
 function moveCut(s, k) { const r = L.slide(d, s, k); if (r.done) { change(r.design); const q = L.parts(d).seams.find(q => q.a === s.a && q.at === s.at + r.done && q.from <= s.from && q.to > s.from); if (q) $('#plan').querySelector(`[data-k="seam:${q.a},${q.at},${q.from}"]`)?.focus(); } else tell(r.stop === 'large' ? tooMuch() : 'The part behind the line is one cell already. Click the line to remove it.', false); }
 function removeCut(s) {
   const r = L.unite(d, s); if (r.design) { change(r.design); tell(r.large ? `Line removed where it can be. ${tooMuch()}` : 'Line removed: one part less.'); }
   else tell(r.large ? `The line has to stay: ${r.large.join(' × ')} is too large. ${tooMuch()}` : 'These parts make no rectangle together. Draw a new part over them.', false);
 }
-function setMode(m) { mode = m; said = null; showMost = false; show(); }
+function setMode(m) { mode = m; said = null; show(); }
 function removeBox() { const n = sel.box; change({ ...d, boxes: d.boxes.filter((_, i) => i !== n) }, { box: Math.max(0, n - 1), cell: null }); tell(`Box ${n + 1} removed.`); }
 function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near = L.pairs(box().cells).filter(p => p.some(c => L.same(c, sel.cell))).map(p => p.find(c => !L.same(c, sel.cell)))[0], boxes = [...d.boxes.slice(0, n), ...left, ...d.boxes.slice(n + 1)]; change({ ...d, boxes }, { box: n + left.findIndex(b => L.has(b.cells, near)), cell: near }); tell(left.length > 1 ? `One cell taken away: now ${left.length} boxes.` : 'One cell taken away.'); }
 {
   const s = $('#plan'), cellOf = t => t.split(',').map(Number), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), at = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x / CELL, -p.y / CELL]; };
-  const setSide = (e, k) => { const r = L.pull(d, sel.box, e, k), boxes = d.boxes.map((b, i) => i === sel.box ? r.box : b); return { next: { ...d, boxes }, sel: { box: sel.box, cell: L.has(r.box.cells, sel.cell) ? sel.cell : L.order(r.box.cells)[0] }, done: r.done, box: r.box }; };
-  const pullSide = (e, k) => { const r = setSide(e, k); if (r.done) change(r.next, r.sel); else show(); };
+  const setSides = (es, ks) => {                                     // one side, or the two at a corner: by so many rows
+    let next = d, done = 0; es.forEach((e, i) => { const now = es.length > 1 ? L.edges(next.boxes[sel.box]).find(q => q.a === e.a && q.s === e.s) : e, r = L.pull(next, sel.box, now, ks[i]); done += Math.abs(r.done); next = { ...next, boxes: next.boxes.map((b, m) => m === sel.box ? r.box : b) }; });
+    const one = next.boxes[sel.box]; return { next, sel: { box: sel.box, cell: L.has(one.cells, sel.cell) ? sel.cell : L.order(one.cells)[0] }, done, box: one };
+  };
+  const pullSide = (es, ks) => { const r = setSides(es, ks); if (r.done) change(r.next, r.sel); else show(); }, sidesOf = g => { const all = L.edges(box()); return g.dataset.side.split(' ').map(i => all[i]); }, edgesOf = b => b.dataset.base.split(' ').map(k => ({ a: +k.at(-1), low: k[0] === '-' }));
   const pane = $('#pane'), cellIn = (e, kind) => { const one = e.target.closest(`[data-${kind}]`); if (one) return cellOf(one.dataset[kind]); if (!e.target.closest(`[data-many=${kind}]`)) return null; const c = at(e).map(Math.round); return c.every((v, a) => v >= 0 && v < d.base[a]) && (kind === 'cut' || L.free(d, c)) ? c : null; };          // the cell under the mouse; among many cells from its place
   const make = cells => change({ ...d, boxes: [...d.boxes, { cells, units: box()?.units ?? 15, open: [], fill: {} }] }, { box: d.boxes.length, cell: L.order(cells)[0] });
   const act = t => {                                                // what a click or Enter does
@@ -427,15 +485,16 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
     if (w) { const [p, q] = w.dataset.wall.split('|').map(cellOf); setBox(L.flip(box(), p, q)); }
     else if (a) setBox(L.grow(box(), cellOf(a.dataset.add)), cellOf(a.dataset.add));
     else if (t.closest('[data-less]')) takeCell(); else if (t.closest('[data-kill]')) removeBox();
-    else if (e) pullSide(L.edges(box())[e.dataset.side], 1);
+    else if (e) { const q = sidesOf(e); if (q.length > 1) return false; pullSide(q, [1]); }
     else if (c) { sel = { box: +c.dataset.box, cell: cellOf(c.dataset.cell) }; said = null; show(); }
     else if (f) make([cellOf(f.dataset.free)]); else return false; return true;
   };
   s.addEventListener('pointerdown', e => {
     if (e.button || e.target.closest('[data-wall],[data-add]')) return; if (settle()) { e.preventDefault(); return; }          // a number just typed counts first
-    const t = e.target.closest('[data-less],[data-kill]'), f = cellIn(e, 'free'), c = e.target.closest('[data-cell]'), g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'), m = e.target.closest('[data-seam]'), u = cellIn(e, 'cut'); showMost = false; if (!t && !f && !c && !g && !b && !m && !u) return; e.preventDefault(); s.setPointerCapture(e.pointerId); said = null;
+    const t = e.target.closest('[data-less],[data-kill]'), f = cellIn(e, 'free'), c = e.target.closest('[data-cell]'), g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'), m = e.target.closest('[data-seam]'), w = e.target.closest('[data-middle]'), u = cellIn(e, 'cut'); if (!t && !f && !c && !g && !b && !m && !w && !u) return; e.preventDefault(); s.setPointerCapture(e.pointerId); said = null;
     drag = { from: [e.clientX, e.clientY], unit, rolled: [pane.scrollLeft, pane.scrollTop] }; held = null;
-    if (t) Object.assign(drag, { kind: 'move', grab: at(e), tap: t.dataset.less ? takeCell : removeBox }); else if (f) Object.assign(drag, { kind: 'new', cells: [f], say: '1 × 1 cell' }); else if (g) Object.assign(drag, { kind: 'side', edge: L.edges(box())[g.dataset.side], k: 0 }); else if (b) Object.assign(drag, { kind: 'base', a: +b.dataset.base, n: d.base[b.dataset.base] });
+    if (t) Object.assign(drag, { kind: 'move', grab: at(e), tap: t.dataset.less ? takeCell : removeBox }); else if (f) Object.assign(drag, { kind: 'new', cells: [f], say: `1 × 1 cell, ${mm2(1, 1)}` }); else if (g) { const edges = sidesOf(g); Object.assign(drag, { kind: 'side', edges, k: edges.map(() => 0) }); } else if (b) Object.assign(drag, { kind: 'base', on: edgesOf(b).map(q => ({ ...q, n: d.base[q.a] })), left: planLeft, wide: planWide, more: 0, say: HINT.base });
+    else if (w) Object.assign(drag, { kind: 'middle', say: HINT.middle });
     else if (m) Object.assign(drag, { kind: 'seam', seam: L.parts(d).seams[m.dataset.seam], k: 0, say: mode === 'base' ? HINT.cutline : HINT.seam }); else if (u) { spot1 = u; Object.assign(drag, { kind: 'part', first: spot1, say: HINT.cutcell }); }
     else { sel = { box: +c.dataset.box, cell: cellOf(c.dataset.cell) }; Object.assign(drag, { kind: 'move', grab: at(e) }); }
     drag.start = drag.cells?.[0]; if (drag.kind !== 'new') show(); else drawPlan();
@@ -446,9 +505,8 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
     rolling = 0; if (!drag || !held || !zoomed()) return; const r = pane.getBoundingClientRect(), go = (v, a, b) => v < a + 24 && v > a - 40 ? -7 : v > b - 24 && v < b + 40 ? 7 : 0, was = [pane.scrollLeft, pane.scrollTop];
     pane.scrollBy(go(held.clientX, r.left, r.right), go(held.clientY, r.top, r.bottom)); if (pane.scrollLeft !== was[0] || pane.scrollTop !== was[1]) follow(held); rolling = requestAnimationFrame(roll);
   };
-  const lit = e => {                                                 // nothing held: the cell under the mouse among many, and the red outline around the part it belongs to
+  const lit = e => {                                                 // nothing held: the cell under the mouse among many
     const m = e.target.closest('[data-many]'), c = m ? cellIn(e, m.dataset.many) : null, o = s.querySelector('.over'); if (o) { o.setAttribute('visibility', c ? 'visible' : 'hidden'); if (c) { o.setAttribute('x', c[0] * CELL - 21); o.setAttribute('y', -c[1] * CELL - 21); } }
-    const u = m?.dataset.many === 'cut' ? c : e.target.closest('[data-cut]') ? cellIn(e, 'cut') : null, g = $('#most'); if (u && g && !L.same(u, spot1)) { spot1 = u; [g.innerHTML, $('#mosttag').innerHTML] = most(d, L.parts(d)); }
   };
   s.addEventListener('pointermove', e => { if (!drag) { lit(e); return; } held = e; follow(e); if (zoomed() && !rolling) rolling = requestAnimationFrame(roll); });
   const follow = e => {
@@ -459,19 +517,24 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
       if (out) Object.assign(drag, { next: { ...d, boxes: d.boxes.filter((_, i) => i !== sel.box) }, sel: { box: -1, cell: null }, off: [e.clientX, e.clientY], cells, say: '<b>Let go to remove the box.</b> Esc keeps it.' });
       else if (dx || dy) { const boxes = L.place(d, sel.box, dx, dy); if (boxes) Object.assign(drag, { next: { ...d, boxes }, sel: { box: sel.box, cell: [sel.cell[0] + dx, sel.cell[1] + dy] }, say: boxes.some((b, i) => i !== sel.box && b !== d.boxes[i]) && boxes.some((b, i) => i !== sel.box && JSON.stringify(b.cells) !== JSON.stringify(d.boxes[i].cells)) ? 'The boxes change places.' : '' }); else Object.assign(drag, { ghost: { cells, at: [dx, dy] }, say: 'No room here: other boxes are in the way.' }); }
     } else if (drag.kind === 'side') {
-      const k = Math.round(by[drag.edge.a] * drag.edge.s); if (k === drag.k) return; drag.k = k; const r = setSide(drag.edge, k), size = [0, 1].map(a => { const [lo, hi] = G.range(r.box.cells, a); return hi - lo + 1; });
-      Object.assign(drag, { next: r.next, sel: r.sel, say: `${size.join(' × ')} cells, ${size.map(v => v * CELL).join(' × ')} mm${L.tooBig(d, r.box.cells) ? `. <b class="warn">Too large for the ${P().name}.</b>` : ''}` });
+      const k = drag.edges.map(q => Math.round(by[q.a] * q.s)); if (k.join() === drag.k.join()) return; drag.k = k; const r = setSides(drag.edges, k), size = [0, 1].map(a => { const [lo, hi] = G.range(r.box.cells, a); return hi - lo + 1; });
+      Object.assign(drag, { next: r.next, sel: r.sel, say: `${both(...size)}${L.tooBig(d, r.box.cells) ? `. <b class="warn">Too large for the ${P().name}.</b>` : ''}` });
     } else if (drag.kind === 'base') {
-      const n = clamp(drag.n + Math.round(by[drag.a]), 1, L.MOST); if (n === (drag.now ?? drag.n)) return; drag.now = n; const r = L.resized(d, drag.a, n), t = lostText(r); Object.assign(drag, { next: r.design, sel: r.design.boxes.length === d.boxes.length ? sel : { box: -1, cell: null }, say: `Base ${r.design.base.join(' × ')}, ${r.design.base.map(v => v * CELL).join(' × ')} mm${t ? `. <b>${t}.</b>` : ''}` }); steppers(r.design);
+      /* At the left there is little room beside the plan: there a short way is enough for one column, and at the edge of the window it goes on by itself */
+      const leftwards = drag.on.some(q => !q.a && q.low), edge = leftwards && e.clientX <= 8; if (edge && !drag.tick) drag.tick = setInterval(() => { if (drag?.tick) { drag.more++; follow(held); } }, 280); else if (!edge && drag.tick) { clearInterval(drag.tick); drag.tick = 0; }
+      const on = drag.on.map(q => { const v = by[q.a] * (q.low ? -1 : 1), k = !q.a && q.low ? v > 0 ? Math.round(v * drag.unit / Math.min(drag.unit, 24)) + drag.more : Math.round(v + drag.more) : Math.round(v); return { ...q, n: clamp(q.n + k, 1, L.MOST) }; }), key = on.map(q => q.n).join(); if (key === (drag.key ?? drag.on.map(q => q.n).join())) return;
+      drag.key = key; const r = sized(on), t = lostText(r), n = r.design.plate === 'none' ? 1 : L.parts(r.design).n; Object.assign(drag, { now: on, next: r.design, sel: same(r.design), say: `Base ${both(...r.design.base)}${n > 1 ? `, in ${n} parts` : ''}${t ? `. <b>${t}.</b>` : ''}` }); steppers(r.design);
+    } else if (drag.kind === 'middle') {
+      const r = room(), Y = G.layout(r.cells, r.spec), [u, v] = G.range(r.cells, Y.across), lo = (u - .5) * CELL + G.IN, hi = (v + .5) * CELL - G.IN, share = clamp(Math.round((p[Y.across] * CELL - lo) / (hi - lo) * 100), 15, 85); if (share === drag.key || (drag.key === undefined && drag.far < 3)) return; drag.key = share; shareTo(share, q => Object.assign(drag, q));
     } else if (drag.kind === 'seam') {
       const { seam } = drag, k = Math.round(by[seam.a]); if (k === drag.k) return; drag.k = k; const r = L.slide(d, seam, k), part = L.parts(r.design), l = part.seams.find(s => s.a === seam.a && s.at === seam.at + r.done && s.from <= seam.from && s.to >= seam.to), both = l ? [...new Set(sizes([...l.lo, ...l.hi].map(i => part.list[i])))].slice(0, 4).join(', ') : '';
       Object.assign(drag, { next: r.done ? r.design : null, rect: r.grown, back: seam.a ? [false, k < 0] : [k < 0, false], say: `${both} cells.${r.done === k ? '' : r.stop === 'large' ? ` <b>${tooMuch()}</b>` : ' That is the last cell.'}` }); if (r.done) spot1 = [r.grown[0], r.grown[1]];
     } else if (drag.kind === 'part') {
       const c = [0, 1].map(a => clamp(Math.round(p[a]), 0, d.base[a] - 1)), key = c.join(); if (key === drag.key) return; drag.key = key; const r = L.reach(d, drag.first, c), [, , w, h] = r.rect;
-      if (L.same(c, drag.first)) Object.assign(drag, { next: null, rect: null, say: HINT.cutcell }); else Object.assign(drag, { next: L.carve(d, r.rect), rect: r.rect, back: [0, 1].map(a => c[a] < drag.first[a]), say: `${w} × ${h} cells, ${w * CELL} × ${h * CELL} mm.${r.full ? ` <b>${tooMuch()}</b>` : ''}` });
+      if (L.same(c, drag.first)) Object.assign(drag, { next: null, rect: null, say: HINT.cutcell }); else Object.assign(drag, { next: L.carve(d, r.rect), rect: r.rect, back: [0, 1].map(a => c[a] < drag.first[a]), say: `${both(w, h)}.${r.full ? ` <b>${tooMuch()}</b>` : ''}` });
     } else {
       const [a, b] = drag.start, x = clamp(Math.round(p[0]), 0, d.base[0] - 1), y = clamp(Math.round(p[1]), 0, d.base[1] - 1), cells = []; for (let i = Math.min(a, x); i <= Math.max(a, x); i++) for (let j = Math.min(b, y); j <= Math.max(b, y); j++) cells.push([i, j]);
-      if (cells.length === drag.cells.length || !cells.every(q => L.free(d, q))) return; drag.cells = cells; drag.say = `${Math.abs(x - a) + 1} × ${Math.abs(y - b) + 1} cells, ${(Math.abs(x - a) + 1) * CELL} × ${(Math.abs(y - b) + 1) * CELL} mm${L.tooBig(d, cells) ? `. <b class="warn">Too large for the ${P().name}.</b>` : ''}`;
+      if (cells.length === drag.cells.length || !cells.every(q => L.free(d, q))) return; drag.cells = cells; drag.say = `${both(Math.abs(x - a) + 1, Math.abs(y - b) + 1)}${L.tooBig(d, cells) ? `. <b class="warn">Too large for the ${P().name}.</b>` : ''}`;
     }
     drawPlan();
   };
@@ -486,8 +549,8 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
   $('#zoomin').onclick = () => setZoom(zoom * 1.7); $('#zoomout').onclick = () => setZoom(zoom / 1.7 < 1.2 ? 1 : zoom / 1.7);
   pane.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || $('#zoom').hidden) return; e.preventDefault(); const r = pane.getBoundingClientRect(); setZoom(Math.max(1, zoom * Math.exp(-e.deltaY * .01)), [e.clientX - r.left, e.clientY - r.top]); }, { passive: false });
   const end = ok => {
-    const q = drag; drag = null; if (!q) return; if (!ok) { show(); return; }
-    if (q.tap && (q.far ?? 0) <= 4) q.tap(); else if (q.kind === 'seam') { if (q.next) change(q.next); else if ((q.far ?? 0) > 4) show(); else if (mode === 'base') removeCut(q.seam); else setMode('base'); } else if (q.kind === 'new') make(q.cells); else if (q.away) removeBox(); else if (q.kind === 'base') resize(q.a, q.now ?? q.n); else if (q.kind === 'side' && !q.k && !q.next) pullSide(q.edge, 1); else if (q.next) change(q.next, q.sel); else show();
+    const q = drag; drag = null; if (!q) return; clearInterval(q.tick); if (!ok) { show(); return; }
+    if (q.tap && (q.far ?? 0) <= 4) q.tap(); else if (q.kind === 'seam') { if (q.next) change(q.next); else if ((q.far ?? 0) > 4) show(); else if (mode === 'base') removeCut(q.seam); else setMode('base'); } else if (q.kind === 'new') make(q.cells); else if (q.away) removeBox(); else if (q.kind === 'base') { if (q.now) resizeTo(q.now); else show(); } else if (q.kind === 'side' && q.edges.length === 1 && !q.k[0] && !q.next) pullSide(q.edges, [1]); else if (q.next) change(q.next, q.sel); else show();
   };
   s.addEventListener('pointerup', () => end(true)); s.addEventListener('pointercancel', () => end(false)); addEventListener('keydown', e => { if (e.key === 'Escape' && drag) end(false); });
   s.addEventListener('click', e => { if (e.target.closest('[data-wall],[data-add]') || (!e.detail && e.target.closest('[data-less],[data-kill]'))) act(e.target); });          // − and × with the mouse: when the button is let go
@@ -498,7 +561,8 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
     const m = e.target.closest('[data-seam]'); if (m && ['Enter', ' ', 'Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); removeCut(L.parts(d).seams[m.dataset.seam]); return; }
     if ((e.key === 'Enter' || e.key === ' ') && act(e.target)) { e.preventDefault(); return; }
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'); if (!dir) return; e.preventDefault();
-    if (g) { const q = L.edges(box())[g.dataset.side]; if (dir[q.a]) pullSide(q, dir[q.a] * q.s); } else if (b) { if (dir[b.dataset.base]) resize(+b.dataset.base, d.base[b.dataset.base] + dir[b.dataset.base]); }
+    if (g) { const q = sidesOf(g), k = q.map(e => dir[e.a] * e.s); if (k.some(Boolean)) pullSide(q, k); } else if (b) { const q = edgesOf(b).filter(q => dir[q.a]); if (q.length) resizeTo(q.map(q => ({ ...q, n: d.base[q.a] + dir[q.a] * (q.low ? -1 : 1) }))); }
+    else if (e.target.closest('[data-middle]')) { const Y = G.layout(room().cells, room().spec), k = dir[Y.across]; if (k) shareTo(clamp(shareOf(Y) + k, 15, 85), q => change(q.next, sel)); }
     else if (m) { const q = L.parts(d).seams[m.dataset.seam]; if (dir[q.a]) moveCut(q, dir[q.a]); }
     else if (e.target.closest('[data-cell]') && box() && moveBox(...dir)) $('#plan').querySelector(`[data-k="cell:${L.id(sel.cell)}"]`)?.focus();
   });
@@ -540,16 +604,16 @@ function paint() {                                                   // the piec
 const middle = () => [(d.base[0] - 1) * 21, (d.base[1] - 1) * 21];
 /* Where one build plate ends and the next one begins: a red line on the base (white on red plastic), faint where a box stands on it. In the view of the parts also the number of the plate */
 const RED = { on: new THREE.MeshBasicMaterial({ toneMapped: false }), through: new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: .42, depthTest: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }) }, signs = new Map();
-function sign(text, more) {
-  const k = `${text}|${more}`; let t = signs.get(k); if (t) return t; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 320; c.height = 150; g.fillStyle = 'rgba(20,20,20,.86)'; g.beginPath(); g.moveTo(24, 0); for (const [x, y, u, v] of [[320, 0, 320, 150], [320, 150, 0, 150], [0, 150, 0, 0], [0, 0, 320, 0]]) g.arcTo(x, y, u, v, 24); g.fill();
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '600 62px "Helvetica Neue", Arial, sans-serif'; g.fillText(text, 160, 50); g.fillStyle = '#c9c9c9'; g.font = '46px "Helvetica Neue", Arial, sans-serif'; g.fillText(more, 160, 108);
+function sign(text, more, size) {
+  const k = `${text}|${more}|${size}`; let t = signs.get(k); if (t) return t; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 320; c.height = 200; g.fillStyle = 'rgba(20,20,20,.86)'; g.beginPath(); g.moveTo(24, 0); for (const [x, y, u, v] of [[320, 0, 320, 200], [320, 200, 0, 200], [0, 200, 0, 0], [0, 0, 320, 0]]) g.arcTo(x, y, u, v, 24); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '600 62px "Helvetica Neue", Arial, sans-serif'; g.fillText(text, 160, 50); g.fillStyle = '#c9c9c9'; g.font = '46px "Helvetica Neue", Arial, sans-serif'; g.fillText(more, 160, 106); g.font = '44px "Helvetica Neue", Arial, sans-serif'; g.fillText(size, 160, 158);
   t = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, toneMapped: false }); signs.set(k, t); return t;
 }
 function borders(part) {
   if (signs.size > 400) { signs.forEach(q => { q.map.dispose(); q.dispose(); }); signs.clear(); }
   const [mx, my] = middle(), z = MM.base.height + .2, thick = 1.8 * Math.max(1, Math.hypot(...d.base) / 12); for (const [k, c] of [['on', FOOT()], ['through', BOX()]]) { const m = RED[k]; m.color.set(reddish(c) ? 0xffffff : 0xef3b46); if (look.where !== 'plain') m.color.convertSRGBToLinear(); }
   for (const e of part.seams) { const long = (e.to - e.from) * CELL, at = (e.at - .5) * CELL, mid = ((e.from + e.to) / 2 - .5) * CELL, g = new THREE.BoxGeometry(e.a ? long : thick, e.a ? thick : long, .3).translate((e.a ? mid : at) - mx, (e.a ? at : mid) - my, z); g.userData.own = true; for (const k of ['on', 'through']) { const o = new THREE.Mesh(g, RED[k]); o.renderOrder = k === 'on' ? 3 : 6; set.add(o); } }
-  if (mode === 'base' && part.n <= 200) part.list.forEach(([x, y, n, m]) => { const no = plateOf.get(`${x},${y}`), w = Math.min(62, n * CELL * .72, m * CELL * 1.5) * Math.max(1, Math.hypot(...d.base) / 14); if (!no || part.n < 2) return; const o = new THREE.Sprite(sign(`Plate ${no}`, `${n} × ${m}`)); o.scale.set(Math.min(w, n * CELL * .9), Math.min(w, n * CELL * .9) * 150 / 320, 1); o.position.set((x + (n - 1) / 2) * CELL - mx, (y + (m - 1) / 2) * CELL - my, z + 4); o.renderOrder = 8; set.add(o); });
+  if (mode === 'base' && part.n <= 200) part.list.forEach(([x, y, n, m]) => { const no = plateOf.get(`${x},${y}`), w = Math.min(62, n * CELL * .72, m * CELL * 1.5) * Math.max(1, Math.hypot(...d.base) / 14); if (!no || part.n < 2) return; const o = new THREE.Sprite(sign(`Plate ${no}`, `${n} × ${m}`, mm2(n, m))); o.scale.set(Math.min(w, n * CELL * .9), Math.min(w, n * CELL * .9) * 200 / 320, 1); o.position.set((x + (n - 1) / 2) * CELL - mx, (y + (m - 1) / 2) * CELL - my, z + 4); o.renderOrder = 8; set.add(o); });
 }
 function draw3d() {
   const [mx, my] = middle(), part = d.plate === 'none' ? null : L.parts(d), clear = look.see || mode === 'base'; paint(); set.children.forEach(o => { if (o.isLineLoop) { o.geometry.dispose(); o.material.dispose(); } else if (o.geometry?.userData.own && !o.isSprite) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); set.clear(); dress(); if (part && part.n > 1) borders(part);
@@ -648,21 +712,43 @@ function steppers(q) {
   const [nx, ny] = q.base; typing.forEach(({ i, m, p }, a) => { i.value = q.base[a]; m.disabled = q.base[a] <= 1; p.disabled = q.base[a] >= L.MOST; });
   $('#basesize').textContent = nx > 23 || ny > 23 ? `${n1(nx * 4.2)} × ${n1(ny * 4.2)} cm` : `${nx * CELL} × ${ny * CELL} mm`;
 }
-function newSpec(type) { const s = room().spec || {}, n = [0, 1].map(a => { const [p, q] = G.range(room().cells, a); return q - p + 1; }); return { up: 0, turn: false, cols: 2 * n[0], rows: 2 * n[1], pliers: 130, grooves: 0, ...s, type }; }
+function newSpec(type) { const s = room().spec || {}, n = [0, 1].map(a => { const [p, q] = G.range(room().cells, a); return q - p + 1; }); const first = type === 'half-and-half' && !s.a && !s.b && room().cells.length > 1 ? { a: [4, 2], b: [1, 2] } : {}; return { up: 0, turn: false, cols: 2 * n[0], rows: 2 * n[1], pliers: 130, grooves: 0, whole: true, ...s, ...first, type }; }          // whole: a 5 × 5 grid is 5 × 5 in the whole space, until somebody asks for it in every cell; half and half too starts with what its tile shows
+/* "Half and half": which half is where, how much the first one gets, and that changed */
+const halfName = (Y, i) => (Y.across ? ['Front', 'Back'] : ['Left', 'Right'])[i], shareOf = Y => Math.round(Y.wide[0] / (Y.wide[0] + Y.wide[1]) * 100), widths = Y => `${halfName(Y, 0)} ${n1(Y.wide[0])} mm, ${halfName(Y, 1).toLowerCase()} ${n1(Y.wide[1])} mm`;
+function shareTo(share, go) { const r = room(), spec = { ...r.spec, share }, Y = G.layout(r.cells, spec); go({ next: { ...d, boxes: d.boxes.map((b, i) => i === sel.box ? filledWith(spec) : b) }, sel, Y, say: `${widths(Y)}.` }); }
+/* What one half holds, in numbers and in mm; lanes run the way they are drawn */
+function halfText({ n: [n, m], size: [l, w], narrow }) {
+  if (n * m === 1) return `One tray, ${n1(l)} × ${n1(w)} mm`; if (narrow) return `${m} lanes, ${n1(narrow)} and ${n1(w)} mm wide`; if (n === 1 || m === 1) return `${n * m} lanes, ${n1(n === 1 ? w : l)} mm wide`;
+  return `${n * m} slots, ${n1(l)} × ${n1(w)} mm`;
+}
+function halfControls(cells, spec, set) {
+  const Y = G.layout(cells, spec), out = Y.halves.map((h, i) => {
+    const k = i ? 'b' : 'a', most = h.most ?? G.layout(cells, { ...spec, [k]: h.n }).halves[i].most, e = document.createElement('div'), b = document.createElement('b'), two = document.createElement('div'), s = document.createElement('p'), step = (at, word) => stepper(word, h.n[at], 1, most[at], v => set({ [k]: h.n.map((q, m) => m === at ? v : q) }));
+    e.className = 'half'; b.textContent = halfName(Y, i); two.className = 'two'; two.append(step(Y.across ? 0 : 1, 'across'), step(Y.across ? 1 : 0, 'deep')); s.className = 'say'; s.textContent = halfText(h); e.append(b, two, s); return e;
+  });
+  const e = document.createElement('label'), w = document.createElement('span'), r = document.createElement('input'), v = document.createElement('span'); e.className = 'between'; w.textContent = 'Wall'; r.type = 'range'; r.id = 'share'; r.min = 15; r.max = 85; r.value = shareOf(Y); r.setAttribute('aria-label', `Where the wall between the halves stands: ${widths(Y)}`); v.textContent = `${n1(Y.wide[0])} | ${n1(Y.wide[1])} mm`; e.append(w, r, v);
+  r.oninput = () => shareTo(+r.value, q => { peek = q; v.textContent = `${n1(q.Y.wide[0])} | ${n1(q.Y.wide[1])} mm`; drawPlan(); }); r.onchange = () => { peek = null; set({ share: +r.value }); }; r.onpointerup = r.onblur = () => setTimeout(() => { if (peek) { peek = null; drawPlan(); } });          // only shown while it is pulled, kept when it is let go
+  out.splice(1, 0, e); return out;
+}
+/* What fits into slots or lanes of this width: the use of the standard insert that is not wider */
+const useOf = (kind, w) => w > 26 ? '' : D.types.filter(t => t.kind === kind && MM.slots[t.key].slot <= w + .6).sort((a, b) => MM.slots[b.key].slot - MM.slots[a.key].slot)[0]?.use ?? '';
+const forUse = u => u ? ` For ${u}.` : '';
 function icon(t) {
   const cells = t.kind === 'saddle' ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]], k = t.kind === 'saddle' ? 2 : 1, o = (k - 1) * 21;
   return `<svg viewBox="${-21 * k + o} ${-21 * k - o} ${42 * k} ${42 * k}" aria-hidden="true"><path d="${path(G.outline(cells, 1.2))}" fill="${dark(INS()) ? '#a6a6a6' : '#141414'}" stroke="#5c5c5c" stroke-width="${.9 * k}"/>${inside(cells, { type: t.key, cols: 2, rows: 3, pliers: 130 }, bright(INS(), .18))}</svg>`;
 }
 const n1 = v => (Math.round(v * 10) / 10).toString();
+/* How wide the slots or lanes of a tile would be in this space */
+function tileSize(cells, q) { if (q.kind === 'saddle' || q.kind === 'half') return ''; const now = room().spec, s = G.layout(cells, now?.type === q.key ? now : newSpec(q.key)).size; return `${n1(Math.min(...s))} mm`; }
 function explain(cells, spec, units) {                               // what this insert is, in one or two lines
   const Y = G.layout(cells, spec), t = TYPE[spec.type];
   if (Y.ridges) return Y.grooves ? `A place for each of ${Y.pliers} pliers, ${Math.round(Y.pitch)} mm wide${Y.ridges.length > 1 ? `, on ${Y.ridges.length} ridges` : ''}.` : `Room for about ${Y.pliers} pliers, hung over ${Y.ridges.length > 1 ? `${Y.ridges.length} ridges` : 'a ridge'}.`;
-  if (t.kind === 'half') return `${Y.slots} slots, ${n1(Y.size[0])} mm wide, and ${Y.lanes} lanes, ${n1(Y.size[1])} and ${n1(Y.size[2])} mm wide. For ${t.use}.`;
-  if (Y.lanes) return `${Y.lanes} lanes, ${n1(Y.size[0])} mm wide. For ${t.kind === 'own' ? 'flat things' : t.use}.`;
+  if (t.kind === 'half') return `For ${t.use}. Set each half on its own.`;
+  if (Y.lanes) return `${Y.lanes} lanes, ${n1(Y.size[0])} mm wide.${t.kind === 'own' ? ' For flat things.' : forUse(useOf('lanes', Y.size[0]))}`;
   const s = n1(Y.size[0]) === n1(Y.size[1]) ? `${n1(Y.size[0])} mm wide` : `${n1(Y.size[0])} × ${n1(Y.size[1])} mm`, lines = run => Y.walls.filter(w => w.run === run).length + 1;
   if (Y.slots === 1) return `One open tray, ${s.replace(' wide', '')}.`;
   if (t.kind === 'own') return `${Y.slots ? `${Y.slots} fields` : 'Fields'}, ${s}.`;
-  return `${cells.length === 1 ? `${Y.slots} slots` : Y.slots ? `${lines(1)} × ${lines(0)} in this space, ${Y.slots} slots` : `${t.name.replace(' grid', '')} in every cell`}, ${s}. For ${t.use}.`;
+  return `${cells.length === 1 ? `${Y.slots} slots` : Y.slots ? `${lines(1)} × ${lines(0)} in this space, ${Y.slots} slots` : `${t.name.replace(' grid', '')} ${spec.whole ? 'over this space' : 'in every cell'}`}, ${Y.slots ? s : `at least ${s}`}.${forUse(useOf('grid', Math.min(...Y.size)))}`;
 }
 const inputs = q => [...q.querySelectorAll('button,input,select')];
 function show() {
@@ -670,7 +756,7 @@ function show() {
   if (d.plate === 'none') mode = 'boxes'; list = L.pieces(d).map(piece); if (made.size > 600) { const now = new Set(list.map(q => q.key)); for (const [k, p] of made) if (!now.has(k)) { p.shape?.dispose(); p.edges?.dispose(); made.delete(k); } } const plates = L.filled(todo(), P(), d.lay); numbered(plates); drawPlan(); $('#see').hidden = mode === 'base';
   for (const [k, b] of views) { b.setAttribute('aria-pressed', mode === k); b.disabled = k === 'base' && d.plate === 'none'; } $('#undo').disabled = !past.length; $('#redo').disabled = !ahead.length;
   const [nx, ny] = d.base, times = l => l.join(' × '), big = d.boxes.map((b, i) => L.tooBig(d, b.cells) ? i + 1 : 0).filter(Boolean); steppers(d);
-  printing(); $('#printersay').textContent = `One piece: up to ${times(L.largest(d))} cells${L.limits(d).length > 1 ? ', either way round' : ''}.`;
+  printing(); $('#printersay').textContent = `${d.plate !== 'none' && L.parts(d).n > 1 ? `${reddish(FOOT()) ? 'White' : 'Red'} frame = one piece` : 'One piece'}: up to ${both(...L.largest(d))}.`; $('#printersay').title = L.limits(d).length > 1 ? 'Either way round' : '';
   if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = ` ${big.length > 1 ? `Boxes ${big.slice(0, -1).join(', ')} and ${big.at(-1)} are` : `Box ${big[0]} is`} too large, marked red: make ${big.length > 1 ? 'them' : 'it'} smaller or choose another printer.`; $('#printersay').append(w); }
   fill('#plate', [['screws', 'For screws'], ['plain', 'Plain'], ['none', 'None']].map(([k, t]) => button(t, d.plate === k, () => change({ ...d, plate: k }))));
   const part = L.parts(d), n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), some = (k, w) => k ? `${k} ${w}${k > 1 ? (w === 'box' ? 'es' : 's') : ''}` : '', kinds = [...sizes(part.list).reduce((m, t) => m.set(t, (m.get(t) || 0) + 1), new Map())], what = kinds.length === 1 ? `${part.n} parts of ${kinds[0][0]} cells` : kinds.length > 5 ? `${part.n} parts, sizes and changes under Base parts, above` : `${part.n} parts: ${kinds.map(([t, n]) => n > 1 ? `${n} of ${t}` : t).join(', ')}`;
@@ -679,19 +765,22 @@ function show() {
   if (b) {
     const r = room(), spec = r.spec, many = L.rooms(b), kind = spec && TYPE[spec.type].kind;
     $('#boxname').textContent = `Box ${sel.box + 1}: ${cellsText(b.cells)}`;
+    const [bw, bd] = [0, 1].map(a => { const [p, q] = G.range(b.cells, a); return q - p + 1; }); $('#boxsize').textContent = `${mm2(bw, bd)}, ${b.units * 7} mm high`;
     fill('#units', [5, 10, 15].map(u => button(`${u} · ${u * 7} mm`, u === b.units, () => setBox({ ...b, units: u }))));
     const w = L.walls(b), t = document.createElement('span'); t.textContent = 'Walls inside';
     fill('#wallopts', w.length ? [t, seg([button('All', w.every(q => !q.open), () => setBox(L.allWalls(b, true))), button('None', w.every(q => q.open), () => setBox(L.allWalls(b, false)))], 'Walls inside the box')] : []);
     const [a0, a1] = G.range(r.cells, 0), [c0, c1] = G.range(r.cells, 1), mm = n => n1(n * CELL - 2 * G.IN);
     $('#spacename').textContent = `${many.length > 1 ? 'Chosen space' : 'Inside'}: ${cellsText(r.cells)}, ${mm(a1 - a0 + 1)} × ${mm(c1 - c0 + 1)} mm`;
     const none = button('', !spec, () => setSpec(null)); none.className = 'tile'; none.innerHTML = `<svg viewBox="-21 -21 42 42" aria-hidden="true"><path d="${path(G.outline([[0, 0]], 1.2))}" fill="#141414" stroke="#5c5c5c" stroke-width=".9"/></svg>Nothing`;
-    fill('#tiles', [...D.types.map(q => { const ok = G.fits(r.cells, q.key), e = button('', spec?.type === q.key, () => setSpec(newSpec(q.key)), !ok); e.className = 'tile'; e.dataset.type = q.key; e.title = ok ? `For ${q.use}` : q.kind === 'saddle' ? 'Needs a straight space of at least two cells: take a wall out' : 'Only for straight spaces'; e.innerHTML = icon(q) + q.name; return e; }), none]);
+    fill('#tiles', [...D.types.map(q => { const ok = G.fits(r.cells, q.key), e = button('', spec?.type === q.key, () => setSpec(newSpec(q.key)), !ok); e.className = 'tile'; e.dataset.type = q.key; e.title = ok ? `For ${q.use}` : q.kind === 'saddle' ? 'Needs a straight space of at least two cells: take a wall out' : 'Only for straight spaces'; e.innerHTML = `${icon(q)}${q.name}<small>${ok ? tileSize(r.cells, q) : ''}</small>`; return e; }), none]);
     const wide = r.cells.length > 1; $('#use').textContent = spec ? explain(r.cells, spec, b.units) : `Choose what goes in here, or leave it empty.${wide ? '' : ' Pliers need a space of two cells.'}`;
     const set = more => setSpec({ ...spec, ...more }), opts = [];
     if (kind === 'own') opts.push(stepper('across', spec.cols, 1, 12, v => set({ cols: v })), stepper('deep', spec.rows, 1, 12, v => set({ rows: v })));
     if (kind === 'saddle') {
       const Y = G.layout(r.cells, spec), k = Y.ridges.length, line = document.createElement('div'); line.className = 'line'; line.append(seg([button('Plain', !Y.grooves, () => set({ grooves: 0 })), button('Places', !!Y.grooves, () => set({ grooves: Y.most }))], 'Kind of ridge'), ...(Y.grooves ? [stepper('pliers', Y.pliers, k, Y.most * k, v => set({ grooves: Y.grooves + Math.sign(v - Y.pliers) }))] : [])); opts.push(line);
       const s = document.createElement('span'); s.textContent = 'Pliers up to'; opts.push(s, seg(MM.saddle.pliers.map(v => button(`${v} mm`, spec.pliers === v, () => set({ pliers: v }))), 'Length of the pliers')); }
+    if ((kind === 'grid' || kind === 'lanes') && wide) { const n = G.inOneCell(spec.type), what = kind === 'grid' ? `${n} × ${n}` : `${n} lanes`; opts.push(seg([button(`${what} in total`, spec.whole, () => set({ whole: true })), button(`${what} per cell`, !spec.whole, () => set({ whole: false }))], 'What is counted')); }
+    if (kind === 'half') { opts.push(...halfControls(r.cells, spec, set)); if (spec.a || spec.b || spec.share) { const e = small('Standard sizes', undefined, () => { const { a, b, share, ...rest } = spec; setSpec(rest); }); e.title = 'Slots of about 9 mm, lanes of 6 and 12 mm, as many as fit'; opts.push(e); } }
     if (kind === 'lanes' || kind === 'half' || (kind === 'saddle' && G.layout(r.cells, spec).canTurn)) opts.push(small('Turn', undefined, () => set({ turn: !spec.turn })));
     fill('#opts', opts);
     $('#deepsec').hidden = !spec || kind === 'saddle';
@@ -704,7 +793,7 @@ function show() {
     $('#same').textContent = `Same in all ${many.length} spaces of this box`; $('#same').onclick = () => setSpec(spec, [...r.cells, ...can.flatMap(q => q.cells)]);
     $('#copy').disabled = !spot(b); $('#copy').title = spot(b) ? 'The same box once more' : 'No free place of this shape on the base';
   }
-  const say = [n('base') ? `base ${nx} × ${ny}` : '', some(n('key'), 'key'), some(n('box'), 'box'), some(n('insert'), 'insert')].filter(Boolean).join(', '); $('#sum').textContent = say ? say[0].toUpperCase() + say.slice(1) : 'Nothing yet'; $('#sumsay').textContent = plates.length ? `Chosen to print: ${total(plates)}` : list.length ? 'Nothing chosen to print' : 'Make a box or choose a base plate';
+  const say = [n('base') ? `base ${nx} × ${ny} (${mm2(nx, ny)})` : '', some(n('key'), 'key'), some(n('box'), 'box'), some(n('insert'), 'insert')].filter(Boolean).join(', '); $('#sum').textContent = say ? say[0].toUpperCase() + say.slice(1) : 'Nothing yet'; $('#sumsay').textContent = plates.length ? `${$('#dialog').open ? 'Chosen to print' : 'To print all of it'}: ${total(plates)}` : list.length ? 'Nothing chosen to print' : 'Make a box or choose a base plate';
   if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = ` · ${big.length} box${big.length > 1 ? 'es' : ''} too large for the ${P().name}`; $('#sumsay').append(w); }
   $('#print').disabled = !list.length; if ($('#dialog').open) drawDialog(); if (nth >= 0 && !on.isConnected) inputs(home)[nth]?.focus({ preventScroll: true });          // what was used last is made anew: the keyboard stays there
   const now = `${mode} ${sel.box} ${sel.cell}`; if (now !== seen3 && !drag) { seen3 = now; if (mode === 'boxes') reveal(); } shades(); keep(); draw3d();
@@ -715,15 +804,15 @@ function numbered(plates) { plateOf = new Map(plates.flatMap((p, i) => (p.spots 
 /* The right side without a box: what to do, or the parts of the base with their plates */
 function nothing(part) {
   const cutting = mode === 'base', more = part.list.length - 14; $('#notitle').textContent = !cutting ? 'No box chosen' : part.n > 1 ? `Base in ${part.n} parts` : 'Base in one part';
-  $('#notext').textContent = !cutting ? 'Click a free cell on the base, or drag over several, to make a box.' : part.n > 1 ? `${reddish(FOOT()) ? 'White' : 'Red'} lines in the picture: here one part ends and the next begins. Small parts may share a build plate.` : 'It fits the printer in one piece. Boxes are made in the view Boxes.';
-  fill('#partlist', !cutting || part.n < 2 ? [] : [...[...part.list].sort((p, q) => (plateOf.get(`${p[0]},${p[1]}`) ?? 1e6) - (plateOf.get(`${q[0]},${q[1]}`) ?? 1e6)).slice(0, more > 1 ? 14 : 15).map(([x, y, n, m]) => { const li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'), u = document.createElement('span'), no = plateOf.get(`${x},${y}`); b.textContent = no ? `Plate ${no}` : 'Not chosen'; t.textContent = `${n} × ${m}`; u.textContent = `${n * CELL} × ${m * CELL} mm`; li.append(b, t, u); return li; }), ...(more > 1 ? [Object.assign(document.createElement('li'), { className: 'more', textContent: `and ${more} more` })] : [])]);
+  $('#notext').textContent = !cutting ? 'Click a free cell on the base, or drag over several, to make a box.' : part.n > 1 ? `Every ${reddish(FOOT()) ? 'white' : 'red'} frame on the plan prints in one piece; the ${reddish(FOOT()) ? 'white' : 'red'} lines in the picture are the same cuts. Small parts may share a build plate.` : 'It fits the printer in one piece. Boxes are made in the view Boxes.';
+  fill('#partlist', !cutting || part.n < 2 ? [] : [...[...part.list].sort((p, q) => (plateOf.get(`${p[0]},${p[1]}`) ?? 1e6) - (plateOf.get(`${q[0]},${q[1]}`) ?? 1e6)).slice(0, more > 1 ? 14 : 15).map(([x, y, n, m]) => { const li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'), u = document.createElement('span'), no = plateOf.get(`${x},${y}`); b.textContent = no ? `Plate ${no}` : 'Not chosen'; t.textContent = `${n} × ${m}`; u.textContent = mm2(n, m); li.append(b, t, u); return li; }), ...(more > 1 ? [Object.assign(document.createElement('li'), { className: 'more', textContent: `and ${more} more` })] : [])]);
   const t = document.createElement('p'); t.className = 'say'; t.textContent = `The key is new and not printed yet. Try it first: two parts of 2 × 2 cells and one key.`; fill('#partopts', cutting && part.keys.length ? [t, small('Save the small test', undefined, trial)] : []);
 }
 // ---------- printer, nozzle, filaments, colours; own printers and filaments are kept in this browser, and in the design that uses them
 const mine = { printers: [], fils: [], nozzle: {} }, SHELF = 'organizer-builder-own'; try { const q = JSON.parse(localStorage.getItem(SHELF)); mine.printers = (q?.printers || []).map(L.ownPrinter).filter(Boolean); mine.fils = (q?.fils || []).map(L.ownFil).filter(Boolean); Object.assign(mine.nozzle, q?.nozzle); } catch { /* storage switched off */ }
 const store = () => { try { localStorage.setItem(SHELF, JSON.stringify(mine)); } catch { /* storage switched off */ } }, bare = ({ c, same, ...f }) => f, alike = (a, b) => a.name === b.name;
 function usePrinter(printer, nozzle = mine.nozzle[L.isOwn(printer) ? printer.name : printer]) {
-  const next = L.printing({ ...d, printer, nozzle }), lost = next.fil.map((f, i) => f.k === d.fil[i].k || d.fil[i].same ? null : d.fil[i].k === 'own' ? d.fil[i].name : D.fils[d.fil[i].k].short).filter(Boolean); change({ ...d, ...next }, undefined, true);          // how much this printer prints in one piece is shown until the next step
+  const next = L.printing({ ...d, printer, nozzle }), lost = next.fil.map((f, i) => f.k === d.fil[i].k || d.fil[i].same ? null : d.fil[i].k === 'own' ? d.fil[i].name : D.fils[d.fil[i].k].short).filter(Boolean); change({ ...d, ...next });
  
   const more = d.split ? L.parts(d).more : 0, news = [lost.length && `The ${P().name} can't print ${[...new Set(lost)].join(' and ')}: PETG instead.`, more && `${more} part${more > 1 ? 's' : ''} of the base ${more > 1 ? 'were' : 'was'} too large: cut again.`].filter(Boolean); if (news.length) tell(news.join(' '));
 }
@@ -766,29 +855,29 @@ function ask(what, old, i) {
     const at = l.findIndex(x => alike(x, old ?? q)); if (at >= 0) l[at] = q; else l.push(q); store(); use(q); };
   box.showModal(); field.name.focus();
 }
-const todo = () => L.chosen(d, list), total = p => `about ${time(p.reduce((s, q) => s + q.min, 0))}, ${Math.round(p.reduce((s, q) => s + q.g, 0))} g, ${p.length} plate${p.length > 1 ? 's' : ''}`;
+const todo = () => L.chosen({ ...d, want }, list), total = p => `about ${time(p.reduce((s, q) => s + q.min, 0))}, ${Math.round(p.reduce((s, q) => s + q.g, 0))} g, ${p.length} plate${p.length > 1 ? 's' : ''}`;
 function spot(b) { const lo = [0, 1].map(a => G.range(b.cells, a)[0]); let best = null; for (let y = 0; y < d.base[1]; y++) for (let x = 0; x < d.base[0]; x++) { const far = Math.hypot(x - lo[0], y - lo[1]) - (x > lo[0] ? .01 : 0); if (best && far >= best.far) continue; const q = L.shift(b, x - lo[0], y - lo[1]); if (L.fits(d, q)) best = { far, q }; } return best?.q ?? null; }          // the nearest free place
 $('#copy').onclick = () => { const q = spot(box()); if (q) change({ ...d, boxes: [...d.boxes, q] }, { box: d.boxes.length, cell: null }); };
 $('#remove').onclick = removeBox; $('#undo').onclick = () => step(past, ahead); $('#redo').onclick = () => step(ahead, past); $('#hintundo').onclick = () => step(past, ahead); $('#auto').onclick = () => { const { split, ...rest } = d; change(rest); tell('The builder cuts the base again.'); };
 $('#clear').onclick = () => { const n = d.boxes.length; change({ ...EMPTY, base: d.base, printer: d.printer, nozzle: d.nozzle, fil: d.fil, plate: d.plate, click: d.click, ...(d.split && { split: d.split }), ...(d.lay && { lay: d.lay }) }, { box: -1, cell: null }); if (n) tell(n > 1 ? `All ${n} boxes removed.` : 'The box is removed.'); };
 $('#see').onclick = e => { look.see = !look.see; e.target.setAttribute('aria-pressed', look.see); e.target.textContent = look.see ? 'Show the boxes' : 'See inside'; draw3d(); };
 addEventListener('keydown', e => { if ($('#dialog').open || e.target.closest?.('input,select,dialog')) return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); } else if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'boxes' && box() && !drag) { e.preventDefault(); removeBox(); } });
-addEventListener('hashchange', () => { load(); show(); });
+const opened = other => { if (other) tell('This is the design from the address. Undo brings back the one you had.'); }; addEventListener('hashchange', () => { const other = load(); show(); opened(other); });
 
 // ---------- what to print, and the print file
 let last = null;
 function drawDialog() {
   $('#dialogtitle span').textContent = `What do you want to print on the ${P().name}, ${d.nozzle} mm nozzle?`;
-  const want = w => { last = null; change({ ...d, want: w }); }, only = f => want(Object.fromEntries(list.filter(q => !f(q)).map(q => [q.key, 0])));
+  const choice = w => { last = null; want = w; show(); }, only = f => choice(Object.fromEntries(list.filter(q => !f(q)).map(q => [q.key, 0])));
   const fit = list.filter(q => !q.big), big = list.filter(q => q.big); $('#toobig').textContent = big.length ? `Too large for the ${P().name}, not printed: ${big.map(q => q.name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; ')}.` : '';
   fill('#list', fit.map(q => {
-    const n = d.want[q.key] ?? q.n, set = v => { const w = { ...d.want }; if (v === q.n) delete w[q.key]; else w[q.key] = v; want(w); }, l = document.createElement('label'), c = document.createElement('input'); l.className = n ? '' : 'off'; c.type = 'checkbox'; c.checked = !!n; c.onchange = () => set(n ? 0 : q.n);
-    const cell = (cls, t) => { const s = document.createElement('span'); s.className = cls; s.textContent = t; return s; }; l.append(c, cell('name', q.name.replace(/(\d) x (\d)/g, '$1 × $2')), stepper('', n, 0, Math.max(20, q.n), set), cell('num', time(L.minutes([q.zones], q.fil, P()))), cell('num', L.grams(q.zones, q.fil, P()) < 1 ? 'under 1 g' : `${Math.round(L.grams(q.zones, q.fil, P()))} g`)); return l; }));
-  $('#all').onclick = () => want({}); $('#none').onclick = () => only(() => false); $('#onlyins').onclick = () => only(q => q.kind === 'insert');
-  fill('#click', [['firm', 'Firm'], ['extra', 'Extra firm']].map(([k, t]) => button(t, d.click === k, () => { last = null; change({ ...d, click: k }); })));
+    const n = want[q.key] ?? q.n, set = v => { const w = { ...want }; if (v === q.n) delete w[q.key]; else w[q.key] = v; choice(w); }, l = document.createElement('label'), c = document.createElement('input'); l.className = n ? '' : 'off'; c.type = 'checkbox'; c.checked = !!n; c.onchange = () => set(n ? 0 : q.n);
+    const cell = (cls, t) => { const s = document.createElement('span'); s.className = cls; s.textContent = t; return s; }; const name = cell('name', q.name.replace(/(\d) x (\d)/g, '$1 × $2')), size = document.createElement('small'); size.textContent = measure(q); name.append(size); l.append(c, name, stepper('', n, 0, Math.max(20, q.n), set), cell('num', time(L.minutes([q.zones], q.fil, P()))), cell('num', L.grams(q.zones, q.fil, P()) < 1 ? 'under 1 g' : `${Math.round(L.grams(q.zones, q.fil, P()))} g`)); return l; }));
+  $('#all').onclick = () => choice({}); $('#none').onclick = () => only(() => false); $('#onlyins').onclick = () => only(q => q.kind === 'insert');
+  fill('#click', [['firm', 'Firm'], ['extra', 'Extra firm']].map(([k, t]) => button(t, d.click === k, () => { last = null; d = { ...d, click: k }; show(); })));
   $('#clicksay').textContent = d.click === 'firm' ? 'The usual one: made to hold when the box is shaken. Push an insert out from below with a finger.' : 'Bumps 0.05 mm longer, the most the groove of the box takes: harder to push out.';
   const pick = todo(), plates = L.filled(pick, P(), d.lay), name = p => { const m = new Map(); p.items.forEach(([k]) => m.set(k, (m.get(k) || 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? `${n} × ` : '') + list.find(q => q.key === k).name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; '); };
-  fill('#lay', [['few', 'Fewest'], ['high', 'By height'], ['one', 'All on one']].map(([k, t]) => button(t, (d.lay ?? 'few') === k, () => { last = null; change({ ...d, lay: k }); }))); $('#laysay').textContent = filling(pick, plates);
+  fill('#lay', [['few', 'Fewest'], ['high', 'By height'], ['one', 'All on one']].map(([k, t]) => button(t, (d.lay ?? 'few') === k, () => { last = null; d = { ...d, lay: k }; show(); }))); $('#laysay').textContent = filling(pick, plates);
   fill('#plates', plates.map((p, i) => {                              // the bed from above, the front at the bottom
     const li = document.createElement('li'), [bw, bh] = P().bed, w2 = bw / 2, h2 = bh / 2, [cx, cy] = P().corner || [0, 0], t = document.createElement('b'), u = document.createElement('span'); li.title = name(p);
     const things = p.items.map(([k, x, y]) => { const q = list.find(o => o.key === k), c = d.fil[q.fil - 1].c, no = dark(c), cells = q.kind === 'key' ? null : q.kind === 'base' ? Array.from({ length: q.args[0] * q.args[1] }, (_, i) => [i % q.args[0], Math.floor(i / q.args[0])]) : q.args[0], [ax, ay] = q.mesh.at;
@@ -818,7 +907,15 @@ function notes() {                                                   // what to 
   return out;
 }
 function save() { const a = document.createElement('a'); a.href = URL.createObjectURL(last.blob); a.download = last.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-$('#print').onclick = () => { last = null; drawDialog(); $('#dialog').showModal(); };
+/* It always opens with everything chosen; what is left out counts for this one time */
+$('#print').onclick = () => { last = null; want = {}; $('#dialog').showModal(); show(); };
+$('#dialog').addEventListener('close', () => { last = null; want = {}; show(); });
+/* A piece in mm, besides its cells */
+function measure(q) {
+  if (q.kind === 'key') return '20 × 4 mm'; if (q.kind === 'base') return mm2(q.args[0], q.args[1]); const [cells, units, s] = q.args, [w, h] = [0, 1].map(a => { const [m, n] = G.range(cells, a); return n - m + 1; }); if (q.kind === 'box') return `${w * CELL} × ${h * CELL} × ${units * 7} mm`;
+  const Y = G.layout(cells, s), deep = `${Math.round((units - G.raised(units, s)) * 7 - MM.box.floor - G.floorOf(cells, s))} mm deep`; if (Y.ridges) return `for ${w * CELL} × ${h * CELL} mm`; if (Y.halves) return `${Y.halves.map(halfText).join('; ').toLowerCase()}; ${deep}`;
+  return `${Y.lanes ? `lanes ${n1(Y.size[0])} mm wide` : `slots ${Y.slots ? '' : 'of at least '}${Y.size.map(n1).join(' × ')} mm`}, ${deep}`;
+}
 async function file(design, pick) {                                  // the print file of these pieces
   const t = new Date(), two = n => String(n).padStart(2, '0'), who = L.who(design), plates = L.filled(pick, who, design.lay), many = !!who.key && plates.length > O.MOST, name = O.fileName(D, design, pick, `${two(t.getMonth() + 1)}-${two(t.getDate())}-${two(t.getHours())}${two(t.getMinutes())}`, plates.length);
   return { name, many, blob: new Blob([await O[who.key ? 'project' : 'models'](D, design, who, plates, pick, name)], { type: who.key && !many ? 'model/3mf' : 'application/zip' }) };
@@ -827,13 +924,14 @@ async function trial() {                                             // two smal
   const t = L.clean({ ...d, base: [4, 2], split: [[0, 0, 2, 2], [2, 0, 2, 2]], boxes: [], want: {} }), pick = L.pieces(t).map(piece); last = await file(t, pick); save(); const p = L.filled(pick, L.who(t), t.lay); tell(`Saved in your Downloads: ${last.name}, ${total(p)}.`, false); last = null;
 }
 $('#make').onclick = async () => {
-  $('#make').disabled = true; last = await file(d, todo());
+  const make = $('#make'), text = make.textContent; make.disabled = true; make.textContent = 'Working…'; await new Promise(go => setTimeout(go, 30));
+  let made = null; try { made = await file(d, todo()); } catch (e) { console.error(e); } make.textContent = text; if (!$('#dialog').open) return; if (!made) { drawDialog(); $('#note').textContent = 'The print file could not be made. Your design is safe: reload the page and try again.'; return; } last = made;          // closed in the meantime: nothing is saved
   save(); $('#file').textContent = last.name; $('#donesay').textContent = last.many ? `Unpack it: Bambu Studio takes ${O.MOST} plates at most, so there are several projects, to be opened one after the other.` : P().key ? 'Open it in Bambu Studio, check the filament, then choose Slice plate. Print one plate after the other.' : 'Unpack it and open one plate after the other in your slicer. The settings are in settings.txt.'; drawDialog();
 };
 $('#close').onclick = () => $('#dialog').close();
-window.builder = { get design() { return d; }, get chosen() { return sel; }, get list() { return list; }, set(x, s) { change(L.clean(x), s); }, get shown() { return set.children; }, look, draw3d, get turning() { return !!flight; }, scenery() { surroundings(); Object.assign(look, place().view); }, L, G };
+window.builder = { get design() { return d; }, get chosen() { return sel; }, get want() { return want; }, get list() { return list; }, set(x, s) { change(L.clean(x), s); }, get shown() { return set.children; }, look, draw3d, get turning() { return !!flight; }, scenery() { surroundings(); Object.assign(look, place().view); }, L, G };
 if (D.source) { $('#source').href = D.source; $('#source').hidden = false; }
-load(); surroundings(); show(); document.body.dataset.ready = '1';
+const other = load(true); surroundings(); show(); opened(other); document.body.dataset.ready = '1';
 </script>
 </body>
 </html>

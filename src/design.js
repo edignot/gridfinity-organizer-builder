@@ -1,8 +1,8 @@
 /* What a design is made of: used by the page and by the checks (node).
    design = {base: [columns, rows], printer: one of D.printers or an own one {name, w, d: its bed}, nozzle: 0.4 | 0.6, fil: [boxes and base, inserts], each {k: one of D.fils, c: colour} or an own one {k: "own", kind: one of D.kinds, name, nozzle, bed: temperatures, c},
-             plate: "screws" | "plain" | "none", click: "firm" | "extra", want: {key of a piece: how many to print, when not as many as in the design},
+             plate: "screws" | "plain" | "none", click: "firm" | "extra", want: {key of a piece: how many to print, when not as many as in the design; the page asks this anew for every print and never keeps it},
              split: [[column, row, wide, deep], ...] = the parts of the base as the user cut them; left out: the builder cuts,
-             boxes: [{cells: [[column, row], ...], units, open: ["i,j,x" = no wall between i,j and i+1,j; "i,j,y" = between i,j and i,j+1], fill: {"i,j": spec}}]}
+             boxes: [{cells: [[column, row], ...], units, open: ["i,j,x" = no wall between i,j and i+1,j; "i,j,y" = between i,j and i,j+1], fill: {"i,j": spec}}]}; spec: see insert() in shapes.js
    organizerDesign(S, D): S = shapes.js, D = what build.mjs -> data() gives. P = who(design): the printer with its nozzle and both filaments, and how fast it is.
    Rule for the page: whatever can be added can be taken away in the same place; no step is refused without a reason to see. */
 (function (root) {
@@ -70,17 +70,18 @@
       for (; done > k; done--) { const r = row(e.at + e.s * done); if (!r.some(c => has(box.cells, c))) break; const left = drop(box, r); if (left.length !== 1) break; box = left[0]; }
       return { box, done };
     }
-    /* The base with n columns (a = 0) or rows (a = 1). Smaller: empty ones go first, the last of them first; then the outermost with what stands on it. Returns {design, gone, cut}: boxes lost and made smaller */
-    function resized(d, a, n) {
+    /* The base with n columns (a = 0) or rows (a = 1), changed at its right or back edge, or at the left or front one (low). Smaller: empty ones go first, the one nearest to that edge before the others; then the outermost with what stands on it. Returns {design, gone, cut}: boxes lost and made smaller */
+    function resized(d, a, n, low = false) {
       let gone = 0, cut = 0; n = Math.min(MOST, Math.max(1, n));
       while (d.base[a] > n) {
-        const used = new Set(d.boxes.flatMap(b => b.cells.map(c => c[a]))); let at = d.base[a] - 1; while (at >= 0 && used.has(at)) at--; if (at < 0) at = d.base[a] - 1;
+        const used = new Set(d.boxes.flatMap(b => b.cells.map(c => c[a]))); const free = Array.from({ length: d.base[a] }, (_, i) => i).filter(i => !used.has(i)), at = low ? free[0] ?? 0 : free.at(-1) ?? d.base[a] - 1;
         const boxes = d.boxes.flatMap(b => { const out = b.cells.filter(c => c[a] === at), left = out.length ? drop(b, out) : [b]; if (out.length) left.length ? cut++ : gone++; return left.map(q => q.cells[0][a] > at ? shift(q, a ? 0 : -1, a ? -1 : 0) : q); });
         d = { ...d, base: d.base.map((v, i) => i === a ? v - 1 : v), boxes, ...(d.split && { split: d.split.map(p => p.map((v, i) => i === a ? (v > at ? v - 1 : v) : i === a + 2 && p[a] <= at && at < p[a] + v ? v - 1 : v)).filter(p => p[a + 2]) }) };
       }
       while (d.base[a] < n) {                                       // larger: the parts at that edge grow with it as long as the printer takes them
-        const old = d.base[a]; d = { ...d, base: d.base.map((v, i) => i === a ? v + 1 : v) };
-        if (d.split) d = { ...d, split: d.split.map(p => { const q = p.map((v, i) => i === a + 2 ? v + 1 : v); return p[a] + p[a + 2] === old && onBed(d, q[2], q[3]) ? q : p; }) };
+        const old = d.base[a]; d = { ...d, base: d.base.map((v, i) => i === a ? v + 1 : v), ...(low && { boxes: d.boxes.map(b => shift(b, a ? 0 : 1, a ? 1 : 0)) }) };
+        if (d.split && low) d = { ...d, split: d.split.map(p => { const q = p.map((v, i) => i === a + 2 ? v + 1 : v); return !p[a] && onBed(d, q[2], q[3]) ? q : p.map((v, i) => i === a ? v + 1 : v); }) };
+        else if (d.split) d = { ...d, split: d.split.map(p => { const q = p.map((v, i) => i === a + 2 ? v + 1 : v); return p[a] + p[a + 2] === old && onBed(d, q[2], q[3]) ? q : p; }) };
       }
       return { design: d, gone, cut };
     }
@@ -115,6 +116,8 @@
         fil: d.fil.map((f, i) => ({ colour: f.c, name: `${colour(f.c)} ${f.k === 'own' ? f.name : D.fils[f.k].short}`.trim(), kind: f.k === 'own' ? D.fils[k[i]].kind : D.fils[f.k].kind, heat: heat(f, k[i]) })) };
       told.set(key, out); return out;
     }
+    /* What the user set in "half and half": each half [fields along the wall between them, fields across it], and the share of the first one */
+    const halfOf = s => { const two = v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= 1 && n <= 12) ? [...v] : null, a = two(s.a), b = two(s.b), share = Number.isInteger(s.share) && s.share >= 15 && s.share <= 85 ? s.share : 0; return { ...(a && { a }), ...(b && { b }), ...(share && { share }) }; };
     /* A design from outside (address, storage): only what makes sense stays */
     function clean(d) {
       const seen = new Set(), n = v => Math.min(MOST, Math.max(1, Math.round(+v) || 1)), int = v => Number.isInteger(v) ? v : 0;
@@ -122,8 +125,9 @@
       for (const b of Array.isArray(d?.boxes) ? d.boxes : []) {
         const cells = (Array.isArray(b?.cells) ? b.cells : []).filter(c => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1])).map(c => [c[0], c[1]]); if (!cells.length || new Set(cells.map(id)).size !== cells.length || !oneSpace(cells)) continue;
         const ok = new Set(pairs(cells).map(([p, q]) => wall(p, q))), fill = {};
-        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))) }; }
-        const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }; if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
+        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }) }; }
+        const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }; for (const r of rooms(box)) for (const c of r.cells) { const s = fill[id(c)]; if (s && s.whole === undefined) s.whole = r.cells.length === 1 || !['grid', 'lanes'].includes(D.types.find(t => t.key === s.type).kind); }          // a design from before there was a choice: counted per cell, as it was printed
+        if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
       }
       const split = []; for (const p of Array.isArray(d?.split) ? d.split : []) if (Array.isArray(p) && p.length === 4 && p.every(Number.isInteger) && p[0] >= 0 && p[1] >= 0 && p[2] > 0 && p[3] > 0 && p[0] + p[2] <= out.base[0] && p[1] + p[3] <= out.base[1] && !split.some(q => over(p, q))) split.push([...p]);
       if (split.length) out.split = split; if (['high', 'one'].includes(d?.lay)) out.lay = d.lay; return out;          // lay: how the plates are filled, left out: 'few'
@@ -246,13 +250,13 @@
     /* spec with only what matters for this space: two pieces with the same key are the same print */
     function plain(cells, units, spec, click) {
       const k = D.types.find(t => t.key === spec.type).kind, s = { type: spec.type, click };
-      if (k === 'own') Object.assign(s, { cols: spec.cols, rows: spec.rows }); if (k === 'saddle') { s.pliers = spec.pliers; if (spec.grooves) s.grooves = S.layout(cells, spec).grooves; }
+      if (k === 'own') Object.assign(s, { cols: spec.cols, rows: spec.rows }); if ((k === 'grid' || k === 'lanes') && spec.whole && cells.length > 1) s.whole = true; if (k === 'half') Object.assign(s, halfOf(spec)); if (k === 'saddle') { s.pliers = spec.pliers; if (spec.grooves) s.grooves = S.layout(cells, spec).grooves; }
       if (k !== 'saddle') s.up = S.raised(units, spec); if (spec.turn && (k === 'lanes' || k === 'half' || (k === 'saddle' && S.layout(cells, spec).canTurn))) s.turn = true;
       return s;
     }
     function insertName(cells, units, s) {
       const L = S.layout(cells, s), t = D.types.find(q => q.key === s.type), n = cells.length === 1 ? '' : `, ${shape(cells).replace(/^(\d+ x \d+)$/, '$1 cells')}`, up = S.raised(units, s), lines = run => L.walls.filter(w => w.run === run).length + 1;
-      const what = t.kind === 'saddle' ? `Pliers saddle${s.grooves ? ` for ${L.pliers}` : ''}, up to ${s.pliers} mm` : t.kind === 'own' ? (s.cols * s.rows === 1 ? 'Open tray' : Math.min(s.cols, s.rows) === 1 ? `${s.cols * s.rows} lanes` : `${s.cols} x ${s.rows} fields`) : t.kind === 'lanes' ? `${L.lanes} lanes` : t.kind === 'grid' && S.isRect(cells) ? `${lines(1)} x ${lines(0)} grid` : t.one;
+      const what = t.kind === 'saddle' ? `Pliers saddle${s.grooves ? ` for ${L.pliers}` : ''}, up to ${s.pliers} mm` : t.kind === 'own' ? (s.cols * s.rows === 1 ? 'Open tray' : Math.min(s.cols, s.rows) === 1 ? `${s.cols * s.rows} lanes` : `${s.cols} x ${s.rows} fields`) : t.kind === 'lanes' ? `${L.lanes} lanes` : t.kind === 'grid' && S.isRect(cells) ? `${lines(1)} x ${lines(0)} grid` : t.kind === 'grid' && !s.whole ? `${t.one} in every cell` : t.kind === 'half' && (s.a || s.b || s.share) ? `Half and half, ${L.halves.map(h => (L.across ? h.n : [...h.n].reverse()).join(' x ')).join(' and ')}` : t.one;
       return `${what}${n}, ${units} high${up && t.kind !== 'saddle' ? `, raised ${up}` : ''}${s.turn ? ', turned' : ''}`;
     }
     /* Everything of a design that can be printed: [{key, kind, name, fil, n, args (for shapes.js), spots: where it stands, [column, row] of its first cell}] */

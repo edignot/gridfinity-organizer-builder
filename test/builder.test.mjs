@@ -21,9 +21,21 @@ const sound = (name, m) => { assert.equal(m.solids, 1, `${name}: one piece`); as
 test('boxes, inserts, bases and the key are closed and in one piece', () => {
   for (const [name, cells] of [['1 x 1', R(0, 0, 1, 1)], ['2 x 2', R(0, 0, 2, 2)], ['L', [[0, 0], [1, 0], [0, 1]]], ['3 x 2', R(0, 0, 3, 2)]]) {
     sound(`box ${name}`, S.mesh(S.box(cells, 10, [cells]))); sound(`box ${name}, all walls`, S.mesh(S.box(cells, 15, cells.map(c => [c]))));
+    for (const { key, kind } of D.types) if (cells.length > 1 && (kind === 'grid' || kind === 'lanes')) sound(`${key} counted for ${name}`, S.mesh(S.insert(cells, 10, { type: key, whole: true, click: 'firm' })));
+    if (S.isRect(cells)) for (const more of [{ a: [5, 2] }, { b: [1, 3], share: 70 }, { a: [1, 1], b: [1, 1] }, { a: [1, 2], b: [4, 1], turn: true }]) sound(`half and half ${JSON.stringify(more)} in ${name}`, S.mesh(S.insert(cells, 10, { type: 'half-and-half', click: 'firm', ...more })));
     for (const { key } of D.types) if (S.fits(cells, key)) sound(`${key} in ${name}`, S.mesh(S.insert(cells, 10, { type: key, up: 0, click: 'firm', cols: 2, rows: 1, pliers: 100, grooves: 3 })));
   }
   for (const joins of ['', 'l', 'rb', 'lrfb']) for (const screws of [true, false]) sound(`base, joints ${joins || 'none'}`, S.mesh(S.base(3, 2, screws, joins))); sound('key', S.mesh(S.key()));
+});
+
+test('a grid has as many slots as its name says, in a space of any size', () => {
+  for (const [w, h] of [[1, 1], [2, 1], [2, 2], [4, 3]]) for (const [type, n] of [['25-slots', 25], ['16-slots', 16], ['9-slots', 9], ['4-slots', 4]]) assert.equal(S.layout(R(0, 0, w, h), { type, whole: true }).slots, n, `${type} in ${w} x ${h}`);
+  assert.equal(S.layout(R(0, 0, 2, 2), { type: '25-slots' }).slots, 100, 'per cell');
+});
+
+test('a base pulled at the left or the front keeps every box in its place', () => {
+  const d = L.clean({ base: [4, 4], boxes: [{ cells: R(1, 1, 2, 2), units: 5 }] });
+  for (const a of [0, 1]) { const more = L.resized(d, a, 6, true).design, less = L.resized(d, a, 3, true).design; assert.deepEqual(more.boxes[0].cells[0], a ? [1, 3] : [3, 1]); assert.deepEqual(less.boxes[0].cells[0], a ? [1, 0] : [0, 1]); assert.equal(less.boxes[0].cells.length, 4); }
 });
 
 test('a base of any size is cut into parts the printer takes, without a gap', () => {

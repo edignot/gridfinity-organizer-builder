@@ -51,7 +51,7 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/base-parts.webp" alt="A base of 9 by 7 cells cut into four parts on three plates"><br>
-<b>Bases up to 50 × 50 cells.</b> A base larger than the print bed is cut into parts, by itself or where you want it, and small keys hold them together.
+<b>Bases up to 50 × 50 cells.</b> A base larger than the print bed is cut into parts, by itself or where you want it. Every part has a red frame, and small keys hold them together.
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/print.webp" alt="The print window with a list of pieces, the choice of plates and every plate from above"><br>
@@ -77,15 +77,17 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 | 3 × 3 grid | Pens, tweezers, long screwdrivers |
 | 2 × 2 grid | Markers, zip ties |
 | 5 lanes, 3 lanes | Rulers, scissors, paper knives |
-| Half and half | Pencils on one side, a ruler or knife on the other |
+| Half and half | Pencils on one side, a ruler or knife on the other. Set columns and rows of each half, and pull the wall between them |
 | Pliers saddle | Pliers and cutters, hung over a ridge. Needs at least two cells without a wall between them; 2 × 2 cells hold up to 5 pairs. |
 | Own fields | 1 to 12 columns and rows; 1 × 1 is an open tray |
+
+A grid keeps its number of slots when the space is larger: a 5 × 5 grid in 2 × 2 cells has 25 wide slots. Choose **per cell** for 5 × 5 narrow slots in every cell. Every size is shown in cells and in millimetres.
 
 Inserts click into the box and can be exchanged later. To take one out, push it up from below with a finger.
 
 ### Plates
 
-The print window shows every plate before you save. Three ways to fill them:
+The print window opens with everything chosen, and shows every plate before you save. What you leave out counts for that one time. Three ways to fill the plates:
 
 | Way | What it does |
 |---|---|
@@ -98,13 +100,13 @@ The print window shows every plate before you save. Three ways to fill them:
 | To change | Add or enlarge | Remove |
 |---|---|---|
 | Box | Drag over free cells | Click ×, press <kbd>Delete</kbd>, or drag it off the base |
-| Size of a box | Pull a white bar outward | Push it inward |
+| Size of a box | Pull a white bar or corner outward | Push it inward |
 | One cell of a box, for L shapes | Choose a cell, click the round + beside it | Click the round − on it |
 | Wall inside a box | Click the dotted line | Click the wall |
-| Base | Pull a grey bar, or use + | Push it back, or use − |
-| Cut in the base | Drag over cells under **Base parts** | Click the dashed line |
+| Base | Pull a grey bar or corner, on any side, or use + | Push it back, or use − |
+| Cut in the base | Drag over cells under **Base parts** | Click the red line |
 
-<kbd>Ctrl</kbd> <kbd>Z</kbd> or <kbd>⌘</kbd> <kbd>Z</kbd> takes back any step.
+<kbd>Ctrl</kbd> <kbd>Z</kbd> or <kbd>⌘</kbd> <kbd>Z</kbd> takes back any step of the design, as long as the page is open.
 
 ## Printers and filaments
 
@@ -134,7 +136,7 @@ This is an early version. The files are checked by calculation; only some pieces
 
 ## Privacy
 
-The builder works without a server and without an account. Nothing is uploaded, and there is no tracking. Your design, and the printers and filaments you add, are kept in your browser. The design is also written into the address of the page, after the `#`: a bookmark keeps it.
+The builder works without a server and without an account. Nothing is uploaded, and there is no tracking. Your design, and the printers and filaments you add, are saved in your browser after every change. The design is also written into the address of the page, after the `#`: a bookmark keeps that version, and a link shares it. Opening a link does not lose your own design: Undo brings it back.
 
 ## Development
 

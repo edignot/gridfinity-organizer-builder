@@ -1,7 +1,8 @@
 /* The geometry of the organizer: every box, insert and base, calculated from the numbers in the geometry file (data -> geom). Used by the page and by the checks (node).
    organizerShapes(M, C): M = the Manifold library, C = the numbers. A cell is [column, row], its centre at column * 42, row * 42 (row 0 = front). z 0 = underside of a box foot.
    box(cells, units, rooms)      cells of one box, rooms = its spaces: lists of cells without a wall between them
-   insert(cells, units, spec)    for one space; spec = {type, up, turn, cols, rows, pliers, grooves, click}; stands on z 0 as printed, in the box it sits at z = floor
+   insert(cells, units, spec)    for one space; spec = {type, up, turn, cols, rows, pliers, grooves, click, whole: the count of a grid or of lanes is for the whole space, not for every cell,
+                                 a, b: the two halves of "half and half", each [fields along the wall between them, fields across it], share: how much of the space the first one gets, in %}; stands on z 0 as printed, in the box it sits at z = floor
    base(nx, ny, screws)          the plate under the boxes; its floor reaches below z 0 when it takes screws */
 (function (root) {
   root.organizerShapes = function (M, C) {
@@ -86,17 +87,23 @@
     }
 
     /* Where walls stand along one axis (0 = x, 1 = y): the box inside is filled with slots of at least `slot`. Where the space is stepped, a wall follows on the line of the step. */
-    function places(cells, axis, slot, t, exact) {
+    function places(cells, axis, slot, t, exact, total) {
       const [i0, i1] = range(cells, axis), lo = (i0 - .5) * g + IN, hi = (i1 + .5) * g - IN, step = new Map();
       for (const q of corners(cells).flat()) if (!q.convex) { const X = axis ? q.y : q.x, s = Math.sign(axis ? q.a[0] + q.b[0] : -(q.a[1] + q.b[1])); step.set(X, step.has(X) && step.get(X) !== s ? 0 : s); }
       const fixed = [...step].map(([X, s]) => X + s * (IN - t / 2)).sort((a, b) => a - b), out = [];
-      const edges = [lo, ...fixed.flatMap(c => [c - t / 2, c + t / 2]), hi];
+      const edges = [lo, ...fixed.flatMap(c => [c - t / 2, c + t / 2]), hi], own = total && shared(edges, total);
       for (let k = 0; k < edges.length; k += 2) {
-        const a = edges[k], L = edges[k + 1] - a, n = Math.max(1, exact ? Math.round((L + t) / (slot + t)) : Math.floor((L + t) / (slot + t) + 1e-3)), w = (L - (n - 1) * t) / n;
+        const a = edges[k], L = edges[k + 1] - a, n = own ? own[k / 2] : Math.max(1, exact ? Math.round((L + t) / (slot + t)) : Math.floor((L + t) / (slot + t) + 1e-3)), w = (L - (n - 1) * t) / n;
         for (let i = 1; i < n; i++) out.push(a + i * (w + t) - t / 2);
         if (k + 2 < edges.length) out.push(fixed[k / 2]);
       }
       return out;
+    }
+    /* A number of fields over the stretches between the steps of a space: always the widest one is divided next, every stretch gets at least one */
+    function shared(edges, total) {
+      const long = edges.flatMap((v, k) => k % 2 ? [v - edges[k - 1]] : []), n = long.map(() => 1);
+      for (let i = long.length; i < total; i++) { const w = long.map((l, k) => l / n[k]); n[w.indexOf(Math.max(...w))]++; }
+      return n;
     }
     const widths = (cells, axis, at, t) => { const [i0, i1] = range(cells, axis), e = [(i0 - .5) * g + IN, ...at.flatMap(c => [c - t / 2, c + t / 2]), (i1 + .5) * g - IN], w = []; for (let k = 0; k < e.length; k += 2) w.push(e[k + 1] - e[k]); return w; };
 
@@ -107,6 +114,7 @@
       const add = (run, at, t, from = far[run][0], to = far[run][1]) => { for (const c of at) walls.push({ run, at: c, t, from, to }); };
       const span = a => far[a][1] - far[a][0] - 2 * IN; let ends = null, slot, across;
       if (T.kind === 'saddle') return { walls, ends: null, ...saddleAt(cells, spec) };
+      if (T.kind === 'half' && (spec.a || spec.b || spec.share)) return halves(cells, spec, far, (ny <= nx) !== turn ? 1 : 0);
       if (T.kind === 'half') {
         across = (ny <= nx) !== turn ? 1 : 0; const run = 1 - across, t = I.wall_grid, [lo, hi] = [far[across][0] + IN, far[across][1] - IN];
         const n = places(cells, across, T.slot, t), m = Math.max(1, Math.round(span(across) / 2 / (T.slot + t))), last = n[m - 1], rest = hi - last - t / 2, w = I.wall;
@@ -114,23 +122,52 @@
         add(run, n.slice(0, m), t); let at = last + t / 2;
         for (let q = 0; q < 2 * k - 1; q++) { at += (q % 2 ? wide : I.half_lane) + w; add(run, [at - w / 2], w); }
         const cross = places(cells, run, T.slot, t); add(across, cross, t, lo - 5, last);
-        return { walls, ends: { across, from: last }, slots: m * (cross.length + 1), lanes: 2 * k, size: [widths(cells, across, n, t)[0], I.half_lane, wide], across };
+        const one = widths(cells, across, n, t)[0], long = widths(cells, run, cross, t);
+        return { walls, ends: { across, from: last }, slots: m * (cross.length + 1), lanes: 2 * k, size: [one, I.half_lane, wide], across, middle: last, across_first: m, halves: [{ n: [cross.length + 1, m], size: [long[0], one] }, { n: [1, 2 * k], size: [span(run), wide], narrow: I.half_lane }], wide: [last - t / 2 - lo, rest] };
       }
       let nc = 0, nr = 0;                                             // own: the number of columns and rows is given
       if (T.kind === 'own') { nc = spec.cols || 2; nr = spec.rows || 1; }
-      const lanes = T.kind === 'lanes' || (T.kind === 'own' && Math.min(nc, nr) === 1);
+      const all = spec.whole && cells.length > 1 && (T.kind === 'grid' || T.kind === 'lanes') ? inOneCell(spec.type) : 0; if (all && T.kind === 'grid') nc = nr = all;          // so many in the whole space
+      const lanes = T.kind === 'lanes' || (T.kind === 'own' && Math.min(nc, nr) === 1), given = T.kind === 'own' || !!all;
       if (lanes) {
         across = T.kind === 'own' ? (nr === 1 ? 0 : 1) : (nx > ny) !== turn ? 1 : 0; const run = 1 - across; let t = I.wall; slot = T.slot;
-        if (T.kind === 'own') { const n = Math.max(nc, nr); slot = (span(across) - (n - 1) * t) / n; }
-        const at = places(cells, across, slot, t, T.kind === 'own'), w = widths(cells, across, at, t); add(run, at, t);
+        if (given) { const n = all || Math.max(nc, nr); slot = (span(across) - (n - 1) * t) / n; }
+        const at = places(cells, across, slot, t, given, all), w = widths(cells, across, at, t); add(run, at, t);
         return { walls, ends: { across, from: -Infinity }, slots: 0, lanes: w.length, size: [Math.min(...w)], across };
       }
-      const size = [0, 1].map(a => T.kind === 'own' ? (n => { const t = thick((span(a) - (n - 1) * I.wall_grid) / n); return (span(a) - (n - 1) * t) / n; })(a ? nr : nc) : T.slot), t = thick(Math.min(...size)), w = [];
-      for (const a of [0, 1]) { const at = places(cells, a, size[a], t, T.kind === 'own'); add(1 - a, at, t); w.push(widths(cells, a, at, t)); }
+      const size = [0, 1].map(a => given ? (n => { const t = thick((span(a) - (n - 1) * I.wall_grid) / n); return (span(a) - (n - 1) * t) / n; })(a ? nr : nc) : T.slot), t = thick(Math.min(...size)), w = [];
+      for (const a of [0, 1]) { const at = places(cells, a, size[a], t, given, all); add(1 - a, at, t); w.push(widths(cells, a, at, t)); }
       const n = isRect(cells) ? w[0].length * w[1].length : null, open = sides(cells).some(q => !carriers(walls, q).length);      // large fields: a side without a wall to carry the click is closed, all around
       return { walls, ends: open ? { all: true } : null, slots: n, lanes: 0, size: w.map((q, a) => Math.min(...q) - (open ? (q.length < 3 ? 2 / q.length : 1) * (I.end_wall + I.play_per_side) : 0)) };
     }
 
+    /* How many slots or lanes a kind of insert has in one cell: what its name says */
+    const counted = new Map(), inOneCell = type => { if (!counted.has(type)) counted.set(type, layout([[0, 0]], { type }).walls.filter(w => w.run).length + 1); return counted.get(type); };
+
+    /* Half and half with a half, or the place of the wall between them, set by the user. The first half is the front or the left one. A half that was not touched stays as designed: slots in the first, a narrow and a wide lane in the second */
+    function halves(cells, spec, far, across) {
+      const T = C.slots[spec.type], run = 1 - across, [lo, hi] = [far[across][0] + IN, far[across][1] - IN], along = [far[run][0] + IN, far[run][1] - IN], walls = [], LEAST = 2.4, usual = layout(cells, { type: spec.type, turn: spec.turn });
+      const thick = s => s < I.wall_grid_up_to_slot ? I.wall_grid : I.wall, put = (dir, at, t, from, to) => walls.push({ run: dir, at, t, from, to });
+      const mid = spec.share ? lo + (hi - lo) * spec.share / 100 : usual.middle, first = spec.a || [usual.slots / usual.across_first, usual.across_first], t0 = first[0] > 1 ? I.wall_grid : I.wall;
+      /* One half between p and q: [n fields along the wall between the halves, m across it] */
+      const field = ([n, m], p, q, from, to) => {
+        const long = along[1] - along[0], most = [long, q - p].map(l => Math.max(1, Math.floor((l + I.wall_grid) / (LEAST + I.wall_grid)))); n = Math.min(n, most[0]); m = Math.min(m, most[1]);
+        let t = n === 1 || m === 1 ? I.wall : thick(Math.min((long - (n - 1) * I.wall_grid) / n, (q - p - (m - 1) * I.wall_grid) / m)); if ((n === 1 ? (q - p - (m - 1) * t) / m : m === 1 ? (long - (n - 1) * t) / n : 9) < 4) t = I.wall_grid;          // lanes have the thicker wall, except very narrow ones
+        const w = (q - p - (m - 1) * t) / m, l = (long - (n - 1) * t) / n; for (let i = 1; i < m; i++) put(run, p + i * (w + t) - t / 2, t, ...far[run]); for (let i = 1; i < n; i++) put(across, along[0] + i * (l + t) - t / 2, t, from, to);
+        return { n: [n, m], size: [l, w], most: most.map(v => Math.min(12, v)) };
+      };
+      const a = field(first, lo, mid - t0 / 2, lo - 5, mid); put(run, mid, t0, ...far[run]); let b;
+      if (spec.b) b = field(spec.b, mid + t0 / 2, hi, mid, hi + 5);
+      else {                                                          // pairs of a narrow and a wide lane, as many as fit
+        const p = mid + t0 / 2, rest = hi - p, w = I.wall, k = Math.max(1, Math.round((rest + w) / (I.half_lane + T.wide_lane + 2 * w))), wide = (rest - k * I.half_lane - (2 * k - 1) * w) / k; let at = p;
+        if (wide >= I.half_lane) { for (let i = 0; i < 2 * k - 1; i++) { at += (i % 2 ? wide : I.half_lane) + w; put(run, at - w / 2, w, ...far[run]); } b = { n: [1, 2 * k], size: [along[1] - along[0], wide], narrow: I.half_lane, most: null }; }
+        else b = field([1, 1], p, hi, mid, hi + 5);                   // no room for the pair any more: one lane
+        b.most = [Math.floor((along[1] - along[0] + I.wall_grid) / (LEAST + I.wall_grid)), Math.floor((rest + I.wall_grid) / (LEAST + I.wall_grid))].map(v => Math.min(12, Math.max(1, v)));
+      }
+      const [n1, m1] = a.n, [n2, m2] = b.n, few = m1 + m2 < 4, ends = n1 > 1 && n2 > 1 ? null : few ? { all: true } : { across, from: n1 > 1 ? mid : -Infinity, to: n2 > 1 ? mid : Infinity };          // lanes get closed ends; with few walls everything is closed, so it clicks on all four sides
+      const off = I.end_wall + I.play_per_side; for (const h of [a, b]) if (ends?.all) h.size = [h.size[0] - (h.n[0] < 3 ? 2 / h.n[0] : 1) * off, h.size[1] - off]; else if (h.n[0] === 1) h.size = [h.size[0] - 2 * off, h.size[1]];          // what the closed ends take
+      return { walls, ends, slots: n1 * m1, lanes: m2, size: [Math.min(...a.size, ...b.size, b.narrow ?? 99)], across, middle: mid, halves: [a, b], wide: [mid - t0 / 2 - lo, hi - mid - t0 / 2] };
+    }
     const carriers = (walls, q) => walls.filter(w => w.run === q.run && (q.s < 0 ? w.from < q.line + 6 : w.to > q.line - 6) && w.at - w.t / 2 >= q.from && w.at + w.t / 2 <= q.to);
     /* The click bumps of one side: at every cell the ends of the walls nearest its middle; else the walls nearest the middle of the side */
     function bumpsAt(L, q, kind) {
@@ -193,9 +230,9 @@
       const bars = L.walls.map(w => w.run ? bar(w.at - w.t / 2, w.at + w.t / 2, w.from, w.to) : bar(w.from, w.to, w.at - w.t / 2, w.at + w.t / 2));
       let walls = flat(bars);
       if (L.ends) {                                                  // closed ends, or closed all around: a wall that follows the round corners
-        const { across, from, all } = L.ends, cut = all ? [] : sides(cells).filter(q => q.run === across).map(q => across ? bar(q.from, q.to, q.line - 3, q.line + 3) : bar(q.line - 3, q.line + 3, q.from, q.to));     // the straight sides along the lanes stay open: there the box is the wall
+        const { across, from, to = Infinity, all } = L.ends, cut = all ? [] : sides(cells).filter(q => q.run === across).map(q => across ? bar(q.from, q.to, q.line - 3, q.line + 3) : bar(q.line - 3, q.line + 3, q.from, q.to));     // the straight sides along the lanes stay open: there the box is the wall
         let ring = whole.subtract(flat(outline(cells, BODY + I.end_wall + .004))); if (cut.length) ring = ring.subtract(flat(cut));
-        if (from > -Infinity) ring = ring.intersect(flat([across ? bar(-1e4, 1e4, from, 1e4) : bar(from, 1e4, -1e4, 1e4)]));
+        if (from > -Infinity || to < Infinity) { const [p, q] = [Math.max(from, -1e4), Math.min(to, 1e4)]; ring = ring.intersect(flat([across ? bar(-1e4, 1e4, p, q) : bar(p, q, -1e4, 1e4)])); }
         walls = walls.add(ring);
       }
       parts.push(rise(walls.intersect(whole), Math.max(I.bottom_bevel, base - .5), top));
@@ -258,6 +295,6 @@
     }
     const block = (cells, units) => rise(flat(outline(cells, .25)), 0, units * 7);          // a stand-in for a box no printer takes: only to be seen
     let loops = null; const keyLoops = () => loops ??= keyFlat(0, 0, C.key.pull).toPolygons().map(l => [...l].map(p => [p[0], p[1]]));
-    return { box, insert, base, key, keyLoops, block, mesh, floorOf, layout, outline, corners, sides, places, raised, fits, isRect, range, IN, BODY };
+    return { box, insert, base, key, keyLoops, block, mesh, floorOf, inOneCell, layout, outline, corners, sides, places, raised, fits, isRect, range, IN, BODY };
   };
 })(typeof module === 'object' ? module.exports : window);
