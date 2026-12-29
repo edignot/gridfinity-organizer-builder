@@ -140,6 +140,13 @@ section+section{margin-top:15px}
 .choice+.choice{margin-top:8px}
 .choice .seg#plate{grid-column:2;justify-self:start}
 .pick+#plate{margin-top:8px}
+.weigh{display:flex;align-items:center;gap:10px}
+.choice .weigh .say{margin:0;font-size:12.5px;line-height:1.3}
+.weigh .say span{display:block;white-space:nowrap}
+.make{grid-column:1/-1;display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;gap:6px 0;margin-top:8px}
+.make .seg{justify-self:start}
+.make>span{color:var(--muted);font-size:14px}
+.make[hidden]{display:none}
 .line{display:flex;gap:10px;align-items:center;flex:0 0 100%;flex-wrap:wrap}
 .pick[hidden]{display:none}
 .pick[hidden]+#plate{margin-top:0}
@@ -228,7 +235,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
 .done{background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:13px 16px;margin-top:14px}
 .done p{margin:0 0 5px}
 .done p:last-child{margin:0}
-@media (max-height:860px) and (min-width:1181px){header{padding:9px 24px 8px}footer{padding:7px 24px}aside{padding:10px 22px}.app{min-height:640px}section+section{margin-top:11px}.choice+.choice{margin-top:6px}.choice+.choice.next{margin-top:8px}.choice .say{margin-top:3px}}          /* a small laptop: everything closer together, so the kind of base is in sight */
+@media (max-height:920px) and (min-width:1181px){header{padding:9px 24px 8px}footer{padding:7px 24px}aside{padding:10px 22px}.app{min-height:640px}section+section{margin-top:11px}.choice+.choice{margin-top:6px}.choice+.choice.next{margin-top:8px}.choice .say{margin-top:3px}.choice .seg button{padding-top:6px;padding-bottom:6px}.choice select{height:34px}.choice .dot{width:34px;height:34px}}          /* a laptop: everything closer together, so the kind of base is in sight */
 @media (max-width:1180px){.app{grid-template-columns:424px minmax(0,1fr);grid-template-rows:auto 54vh auto auto;height:auto}aside.left{grid-row:2/4}aside.right{border-top:1px solid var(--line)}}
 @media (max-width:760px){.app{display:block}.view{height:56vh}aside.left,aside.right{border:0;border-top:1px solid var(--line)}header,footer{flex-wrap:wrap}header p{flex-basis:100%}
   dialog{padding:18px 16px}dialog h2{flex-wrap:wrap}dialog h2 span{flex:1 0 100%}.list label{grid-template-columns:18px minmax(0,1fr) auto auto;row-gap:4px}.list .name{grid-column:2/-1}.list .step{grid-column:2}dialog .end{flex-wrap:wrap;position:sticky;bottom:-18px;margin-bottom:-18px;padding:12px 0 18px;background:var(--surface)}dialog .end p{flex:1 0 100%}}          /* a phone */
@@ -244,6 +251,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
     </section>
     <section class="choice next"><h2>Printer</h2><div class="pick"><select id="printer" aria-label="Printer"></select><button class="small" id="editprinter">Edit</button><div class="seg" id="nozzle" role="group" aria-label="Nozzle"></div></div><p class="say" id="printersay"></p></section>
     <section class="choice next"><h2>Boxes</h2><div class="pick"><button class="dot" id="dot0" aria-label="Colour of the boxes" aria-expanded="false"></button><select id="fil0" aria-label="Filament of the boxes"></select><button class="small" id="editfil0">Edit</button></div></section>
+    <section class="choice"><h2>Weight</h2><div class="weigh"><div class="seg" id="weight" role="group" aria-label="How much filament the boxes take"></div><p class="say" id="weightsay"></p></div><div class="make" id="make-own" hidden></div><p class="say" id="ribsay" hidden>Ribs only under inserts; empty spaces keep a closed floor.</p></section>
     <section class="choice"><h2>Inserts</h2><div class="pick"><button class="dot" id="dot1" aria-label="Colour of the inserts" aria-expanded="false"></button><select id="fil1" aria-label="Filament of the inserts"></select><button class="small" id="editfil1">Edit</button></div></section>
     <section class="choice next"><h2>Base</h2><div class="pick" id="basefil"><button class="dot" id="dot2" aria-label="Colour of the base" aria-expanded="false"></button><select id="fil2" aria-label="Filament of the base"></select><button class="small" id="editfil2">Edit</button></div><div class="seg" id="plate" role="group" aria-label="Kind of base"></div><p class="say" id="platesay"></p></section>
   </aside>
@@ -267,7 +275,6 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
   <div class="end"><button class="small" type="button" id="ownremove">Remove</button><p></p><button class="small" type="button" id="ownclose">Cancel</button><button class="main" id="ownsave" style="margin:0">Save</button></div></form></dialog>
 <dialog id="dialog" aria-labelledby="dialogtitle"><h2 id="dialogtitle"><span>What do you want to print?</span><button class="small" id="all">All</button><button class="small" id="none">None</button><button class="small" id="onlyins">Only inserts</button></h2>
   <div class="list" id="list"></div>
-  <div class="opts"><span>Click of the inserts</span><div class="seg" id="click" role="group" aria-label="Click of the inserts"></div></div><p class="say" id="clicksay"></p>
   <p class="say warn" id="toobig"></p>
   <div class="opts"><span>Plates</span><div class="seg" id="lay" role="group" aria-label="How the plates are filled"></div></div><p class="say" id="laysay"></p>
   <ul class="plates" id="plates"></ul>
@@ -291,7 +298,7 @@ const time = m => { m = Math.max(5, Math.round(m / 5) * 5); const h = Math.floor
 /* d       the design: kept after every change, in this browser and in the address (bookmark = saved design). Undo and Redo change it, as long as the page is open
    sel     what is chosen on the plan: not kept
    want    what is left out or printed more often: only as long as the print window is open; it always opens with everything chosen
-   click, lay  settings of the print window: kept with the design, but Undo leaves them alone, because nobody sees them change behind a closed window
+   lay     how the plates are filled, a setting of the print window: kept with the design, but Undo leaves it alone, because nobody sees it change behind a closed window
    look    the picture (surroundings, colours), mine = own printers and filaments: kept in this browser, whatever the design */
 const EMPTY = L.clean({ base: [4, 4], plate: 'screws', boxes: [] }), START = L.clean({ ...EMPTY, boxes: [        // the example the page opens with
   { cells: [[2, 2], [3, 2], [2, 3], [3, 3]], units: 15, open: [], fill: { '2,2': { type: '25-slots' }, '3,2': { type: '25-slots' }, '2,3': { type: '25-slots' }, '3,3': { type: '25-slots' } } },
@@ -316,7 +323,7 @@ const P = () => L.who(d);
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), hex = l => '#' + l.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join(''), mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
 const lum = c => rgb(c).reduce((s, v, i) => s + [.2126, .7152, .0722][i] * (v / 255) ** 2.2, 0), dark = c => (lum(c) + .05) / .066 < 1.9, BOX = () => d.fil[0].c, INS = () => d.fil[1].c, FOOT = () => d.fil[2].c, TONE = { box: BOX, insert: INS, base: FOOT }, reddish = c => Math.hypot(...rgb(c).map((v, i) => v - rgb('#ef3b46')[i])) < 120, bright = (c, k) => dark(c) ? c : mix(c, '#ffffff', k);
 function change(next, s) { said = null; if (JSON.stringify(next) === JSON.stringify(d)) { if (s) sel = s; choose(); show(); return; } past.push([d, sel]); if (past.length > 200) past.shift(); ahead = []; d = next; if (s) sel = s; choose(); show(); }
-function step(from, to) { if (drag) return; const p = from.pop(); if (!p) return; said = null; to.push([d, sel]); const { click, lay } = d; [d, sel] = p; d = { ...d, click }; if (lay) d.lay = lay; else delete d.lay; sel = { ...sel }; choose(); show(); }
+function step(from, to) { if (drag) return; const p = from.pop(); if (!p) return; said = null; to.push([d, sel]); const { lay } = d; [d, sel] = p; d = { ...d }; if (lay) d.lay = lay; else delete d.lay; sel = { ...sel }; choose(); show(); }
 const setBox = (b, cell = sel.cell) => change({ ...d, boxes: d.boxes.map((q, i) => i === sel.box ? b : q) }, { box: sel.box, cell });
 let undoable = true, quiet = 0; const tell = (text, undo = true) => { said = text; undoable = undo; hint(); clearTimeout(quiet); quiet = setTimeout(() => { if (said === text) { said = null; hint(); } }, 9000); };                     // what was just taken away, with Undo next to it
 const box = () => d.boxes[sel.box], room = () => L.roomOf(box(), sel.cell);
@@ -758,6 +765,7 @@ function show() {
   const [nx, ny] = d.base, times = l => l.join(' × '), big = d.boxes.map((b, i) => L.tooBig(d, b.cells) ? i + 1 : 0).filter(Boolean); steppers(d);
   printing(); $('#printersay').textContent = `${d.plate !== 'none' && L.parts(d).n > 1 ? `${reddish(FOOT()) ? 'White' : 'Red'} frame = one piece` : 'One piece'}: up to ${both(...L.largest(d))}.`; $('#printersay').title = L.limits(d).length > 1 ? 'Either way round' : '';
   if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = ` ${big.length > 1 ? `Boxes ${big.slice(0, -1).join(', ')} and ${big.at(-1)} are` : `Box ${big[0]} is`} too large, marked red: make ${big.length > 1 ? 'them' : 'it'} smaller or choose another printer.`; $('#printersay').append(w); }
+  weighing();
   fill('#plate', [['screws', 'For screws'], ['plain', 'Plain'], ['none', 'None']].map(([k, t]) => button(t, d.plate === k, () => change({ ...d, plate: k }))));
   const part = L.parts(d), n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), some = (k, w) => k ? `${k} ${w}${k > 1 ? (w === 'box' ? 'es' : 's') : ''}` : '', kinds = [...sizes(part.list).reduce((m, t) => m.set(t, (m.get(t) || 0) + 1), new Map())], what = kinds.length === 1 ? `${part.n} parts of ${kinds[0][0]} cells` : kinds.length > 5 ? `${part.n} parts, sizes and changes under Base parts, above` : `${part.n} parts: ${kinds.map(([t, n]) => n > 1 ? `${n} of ${t}` : t).join(', ')}`;
   $('#basefil').hidden = d.plate === 'none'; $('#platesay').textContent = d.plate === 'none' ? 'You have a Gridfinity base already, or the boxes stand on their own.' : part.n > 1 ? `${what}${d.split || kinds.length > 5 ? '' : ', to change under Base parts, above'}. ${part.keys.length ? `${some(part.keys.length, 'key')}, pushed in from below, ${part.keys.length > 1 ? 'hold' : 'holds'} them together.` : ''}${part.loose ? ` ${part.keys.length ? 'Along a single cell there is no room for a key: put a box across that line.' : 'No room for a key along a single cell: put a box across the line, it holds them together.'}` : ''}` : d.plate === 'plain' ? 'One light frame. Boxes stand in it and lift out.' : 'One piece. Boxes stand in it; M3 × 6 screws hold them.';
@@ -831,6 +839,17 @@ function printing() {
     $(`#editfil${i}`).hidden = !own; $(`#editfil${i}`).onclick = () => ask('filament', bare(f), i); const dot = $(`#dot${i}`); dot.style.background = f.c; dot.title = D.colours.find(q => q[1] === f.c)?.[0] ?? f.c; dot.onclick = () => colours(i);
   });
 }
+/* How much filament the boxes take: one choice for all of them. Every way fits every insert, base and box, so the choice can change at any time */
+function weighing() {
+  const now = L.built(d), set = m => change({ ...d, weight: 'own', make: { ...now, ...m } }), row = (t, l, label) => { const h = document.createElement('span'); h.textContent = t; return [h, seg(l, label)]; }, mm = v => v.toFixed(1), X = MM.box;
+  fill('#weight', [['standard', 'Standard'], ['light', 'Light'], ['own', 'Own']].map(([k, t]) => button(t, d.weight === k, () => change({ ...d, weight: k, ...(k === 'own' && !d.make && { make: { ...now } }) }))));          // own begins with what is chosen now, or with what it was before
+  $('#make-own').hidden = d.weight !== 'own'; fill('#make-own', d.weight !== 'own' ? [] : [...row('Walls', X.walls.map(v => button(`${mm(v)} mm`, now.wall === v, () => set({ wall: v }))), 'Thickness of the walls'), ...row('Foot', [button('Ribs', now.ribs, () => set({ ribs: true })), button('Closed', !now.ribs, () => set({ ribs: false }))], 'Foot of the boxes'), ...row('Infill', X.infills.map(v => button(`${v} %`, now.infill === v, () => set({ infill: v }))), 'Infill of the boxes')]);
+  const usual = L.boxes(d, { weight: 'standard' }), other = L.boxes(d, d.weight === 'standard' ? { weight: 'light' } : {}), g = Math.round(usual.g - other.g), min = usual.min - other.min, gain = g ? `${Math.abs(g)} g${Math.abs(min) >= 5 && Math.sign(min) === Math.sign(g) ? ` and ${time(Math.abs(min))}` : ''}` : '';
+  const full = !usual.g ? 'Light boxes take about a third less filament and fit all the others.' : d.weight === 'standard' ? (g > 0 ? `Light would save ${gain}.` : 'Boxes this low hardly get lighter.') : gain ? `${g > 0 ? 'Saves' : 'Takes'} ${gain}${g > 0 ? '' : ' more'}.` : 'As heavy as standard.';
+  const sign = g > 0 ? '−' : '+', short = !usual.g ? ['Light: about', 'a third less'] : d.weight === 'standard' && g <= 0 ? ['Light: hardly', 'less here'] : !g ? ['As heavy as', 'standard'] : [`${d.weight === 'standard' ? 'Light: ' : ''}${sign}${Math.abs(g) < 1000 ? `${Math.abs(g)} g` : `${(Math.abs(g) / 1000).toFixed(1)} kg`}`, ...(gain.includes(' and ') ? [sign + time(Math.abs(min))] : [])];          // beside the choice there is room for two short lines; the whole sentence shows under the mouse
+  $('#weightsay').replaceChildren(...short.map(t => Object.assign(document.createElement('span'), { textContent: t }))); $('#ribsay').hidden = d.weight !== 'own' || !now.ribs;
+  $('#weightsay').title = `${full} Standard: walls ${mm(X.wall)} mm, ${mm(2 * G.IN)} mm between two spaces, closed foot, ${X.infill} % infill. Light: walls ${mm(X.light.wall)} mm, thicker only around the click and at the floor, ribs under every insert. All of them fit together. Thicker than ${mm(X.wall)} mm is not possible: the inserts would not fit any more.`;
+}
 /* The colours of one filament, next to its dot */
 let popped = -1;
 function colours(i) {
@@ -859,7 +878,7 @@ const todo = () => L.chosen({ ...d, want }, list), total = p => `about ${time(p.
 function spot(b) { const lo = [0, 1].map(a => G.range(b.cells, a)[0]); let best = null; for (let y = 0; y < d.base[1]; y++) for (let x = 0; x < d.base[0]; x++) { const far = Math.hypot(x - lo[0], y - lo[1]) - (x > lo[0] ? .01 : 0); if (best && far >= best.far) continue; const q = L.shift(b, x - lo[0], y - lo[1]); if (L.fits(d, q)) best = { far, q }; } return best?.q ?? null; }          // the nearest free place
 $('#copy').onclick = () => { const q = spot(box()); if (q) change({ ...d, boxes: [...d.boxes, q] }, { box: d.boxes.length, cell: null }); };
 $('#remove').onclick = removeBox; $('#undo').onclick = () => step(past, ahead); $('#redo').onclick = () => step(ahead, past); $('#hintundo').onclick = () => step(past, ahead); $('#auto').onclick = () => { const { split, ...rest } = d; change(rest); tell('The builder cuts the base again.'); };
-$('#clear').onclick = () => { const n = d.boxes.length; change({ ...EMPTY, base: d.base, printer: d.printer, nozzle: d.nozzle, fil: d.fil, plate: d.plate, click: d.click, ...(d.split && { split: d.split }), ...(d.lay && { lay: d.lay }) }, { box: -1, cell: null }); if (n) tell(n > 1 ? `All ${n} boxes removed.` : 'The box is removed.'); };
+$('#clear').onclick = () => { const n = d.boxes.length; change({ ...EMPTY, base: d.base, printer: d.printer, nozzle: d.nozzle, fil: d.fil, plate: d.plate, weight: d.weight, ...(d.make && { make: d.make }), ...(d.split && { split: d.split }), ...(d.lay && { lay: d.lay }) }, { box: -1, cell: null }); if (n) tell(n > 1 ? `All ${n} boxes removed.` : 'The box is removed.'); };
 $('#see').onclick = e => { look.see = !look.see; e.target.setAttribute('aria-pressed', look.see); e.target.textContent = look.see ? 'Show the boxes' : 'See inside'; draw3d(); };
 addEventListener('keydown', e => { if ($('#dialog').open || e.target.closest?.('input,select,dialog')) return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); } else if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'boxes' && box() && !drag) { e.preventDefault(); removeBox(); } });
 const opened = other => { if (other) tell('This is the design from the address. Undo brings back the one you had.'); }; addEventListener('hashchange', () => { const other = load(); show(); opened(other); });
@@ -874,8 +893,6 @@ function drawDialog() {
     const n = want[q.key] ?? q.n, set = v => { const w = { ...want }; if (v === q.n) delete w[q.key]; else w[q.key] = v; choice(w); }, l = document.createElement('label'), c = document.createElement('input'); l.className = n ? '' : 'off'; c.type = 'checkbox'; c.checked = !!n; c.onchange = () => set(n ? 0 : q.n);
     const cell = (cls, t) => { const s = document.createElement('span'); s.className = cls; s.textContent = t; return s; }; const name = cell('name', q.name.replace(/(\d) x (\d)/g, '$1 × $2')), size = document.createElement('small'); size.textContent = measure(q); name.append(size); l.append(c, name, stepper('', n, 0, Math.max(20, q.n), set), cell('num', time(L.minutes([q.zones], q.fil, P()))), cell('num', L.grams(q.zones, q.fil, P()) < 1 ? 'under 1 g' : `${Math.round(L.grams(q.zones, q.fil, P()))} g`)); return l; }));
   $('#all').onclick = () => choice({}); $('#none').onclick = () => only(() => false); $('#onlyins').onclick = () => only(q => q.kind === 'insert');
-  fill('#click', [['firm', 'Firm'], ['extra', 'Extra firm']].map(([k, t]) => button(t, d.click === k, () => { last = null; d = { ...d, click: k }; show(); })));
-  $('#clicksay').textContent = d.click === 'firm' ? 'The usual one: made to hold when the box is shaken. Push an insert out from below with a finger.' : 'Bumps 0.05 mm longer, the most the groove of the box takes: harder to push out.';
   const pick = todo(), plates = L.filled(pick, P(), d.lay), name = p => { const m = new Map(); p.items.forEach(([k]) => m.set(k, (m.get(k) || 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? `${n} × ` : '') + list.find(q => q.key === k).name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; '); };
   fill('#lay', [['few', 'Fewest'], ['high', 'By height'], ['one', 'All on one']].map(([k, t]) => button(t, (d.lay ?? 'few') === k, () => { last = null; d = { ...d, lay: k }; show(); }))); $('#laysay').textContent = filling(pick, plates);
   fill('#plates', plates.map((p, i) => {                              // the bed from above, the front at the bottom
@@ -901,6 +918,7 @@ function filling(pick, plates) {                                     // what the
 function notes() {                                                   // what to know before this is printed
   const used = [...new Set(todo().map(q => q.fil - 1))], f = used.map(i => P().fil[i]), first = d.printer === 'x1c' && d.nozzle === .4 && d.fil.every((q, i) => q.k === D.usual[i === 1 ? 1 : 0].k), out = [];
   if (!first) out.push('Tried so far: the X1 Carbon with the 0.4 nozzle, and a box from the A1 mini with the 0.6. Print one box with one insert first.'); else if (used.includes(1)) out.push(D.note);
+  if (todo().some(q => q.kind === 'box' && q.args[3])) out.push('Light boxes are new: print one of them with its insert first. Their walls give way a little more.');
   if (todo().some(q => q.kind === 'key')) out.push('The keys of the base are new: print the small test under Base parts first.');
   const hard = f.filter(q => q.kind === 'fibre'); if (hard.length) out.push('Fibres need a hardened nozzle.');
   if (f.some(q => q.kind === 'pla')) out.push('The click was made for PETG; PLA is stiffer.'); if (f.some(q => q.kind === 'asa')) out.push('ASA and ABS shrink: print base, boxes and inserts from the same plastic.');

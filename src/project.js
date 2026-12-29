@@ -54,6 +54,9 @@
       different_settings_to_system: [s.diff[0], ...cols.map(q => q.diff), s.diff[1]], inherits_group: [s.group[0], ...cols.map(q => q.group), s.group[1]] });
   }
 
+  /* A box with another infill than usual */
+  const infill = (D, q) => q.kind === 'box' && q.args?.[3] && q.args[3].infill !== D.geom.box.infill ? { sparse_infill_density: `${q.args[3].infill}%` } : {};
+
   const MOST = 36;                                                   // plates in one project, more Bambu Studio doesn't take
   /* One project, or a folder (zip) with several when there are more plates than one takes. name = the file's, for the names inside the folder */
   async function project(D, d, printer, plates, list, name = 'organizer.zip') {
@@ -63,7 +66,7 @@
   }
   async function one(D, d, printer, plates, list) {
     const used = [...new Set(plates.flatMap(p => p.items.map(i => i[0])))], P = {}, [wide, deep] = printer.bed;
-    for (const [i, k] of used.entries()) { const q = list.find(x => x.key === k), id = 2 * i + 1; P[k] = { id, name: q.name, fil: q.fil, own: D.own[q.kind] || D.own[q.fil] || {}, faces: q.mesh.f.length / 3, z: num(q.mesh.size[2] / 2), ...await pressed(text(meshFile(q.mesh, id))) }; }
+    for (const [i, k] of used.entries()) { const q = list.find(x => x.key === k), id = 2 * i + 1; P[k] = { id, name: q.name, fil: q.fil, own: { ...(D.own[q.kind] || D.own[q.fil]), ...infill(D, q) }, faces: q.mesh.f.length / 3, z: num(q.mesh.size[2] / 2), ...await pressed(text(meshFile(q.mesh, id))) }; }
     const cols = Math.ceil(Math.sqrt(plates.length)), count = {}, at = (p, i, size) => p.tower ? (size / 2 + p.tower.from[i]).toFixed(3) : '15';
     let items = '', sheets = '', mark = 100;
     plates.forEach((p, k) => {
@@ -102,8 +105,8 @@
         ['_rels/.rels', text(xml + `<Relationships xmlns="${rel}"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`)],
         ['3D/3dmodel.model', await pressed(text(`${xml}<model unit="millimeter" xml:lang="en-US" xmlns="${core}">\n<resources>\n${objects}\n</resources>\n<build>\n${items}\n</build>\n</model>`))]])]);
     }
-    const temp = f => f.k === 'own' ? `, nozzle ${f.nozzle} °C, bed ${f.bed} °C` : ', temperatures from the spool label', [a, b, c] = P.fil.map((f, i) => f.name + temp(d.fil[i]));
-    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill 12 % grid\nTop layers 5, bottom layers 5; inserts: bottom layers 3\nKeys of the base: walls 4\nWalls 60 mm/s outside, 100 mm/s inside\nNo supports, no brim. Keep the pieces as they lie on the plate.\n`)]);
+    const fill = list.find(q => q.kind === 'box' && q.args?.[3])?.args[3].infill ?? D.geom.box.infill, temp = f => f.k === 'own' ? `, nozzle ${f.nozzle} °C, bed ${f.bed} °C` : ', temperatures from the spool label', [a, b, c] = P.fil.map((f, i) => f.name + temp(d.fil[i]));
+    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill 12 % grid${fill !== D.geom.box.infill ? `, boxes ${fill} %` : ''}\nTop layers 5, bottom layers 5; inserts: bottom layers 3\nKeys of the base: walls 4\nWalls 60 mm/s outside, 100 mm/s inside\nNo supports, no brim. Keep the pieces as they lie on the plate.\n`)]);
     return zip(files);
   }
 

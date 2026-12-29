@@ -59,13 +59,38 @@
    "depth": 4.8,
    "from_cell_centre": 13.0,
    "note": "M3 cuts its own thread; standard place, one in each outer corner of the box"
-  }
+  },
+  "infill": 12,
+  "walls": [
+   0.84,
+   1.0,
+   1.2
+  ],
+  "infills": [
+   8,
+   12,
+   20
+  ],
+  "light": {
+   "wall": 0.84,
+   "ribs": true,
+   "infill": 12
+  },
+  "thin": {
+   "band": 8.0,
+   "low": 2.0,
+   "bottom": 0.8,
+   "shell": 0.84,
+   "rib": 0.84,
+   "boss": 1.26
+  },
+  "thin_note": "Light boxes are the standard ones with material taken away inside, so everything still fits. Walls are thin from low above the floor up to band below the groove of the click; under an insert the foot is hollow, with ribs into its corners"
  },
  "insert": {
   "play_per_side": 0.2,
   "bottom": 0.6,
   "bottom_open": 1.4,
-  "bottom_note": "3 layers of 0.2; 1.4 only where no wall crosses the push-out hole and the finger would press on the bare floor",
+  "bottom_note": "3 layers of 0.2; 1.4 only where no wall crosses the push-out hole",
   "wall": 1.2,
   "wall_grid": 0.84,
   "wall_grid_up_to_slot": 10.0,
@@ -83,14 +108,8 @@
   "bump_ramp_in": 1.2,
   "bump_width": 2.0,
   "bump_on_slot_side": true,
-  "firm": {
-   "bump_out": 0.55,
-   "bump_ramp_out": 0.55
-  },
-  "extra": {
-   "bump_out": 0.6,
-   "bump_ramp_out": 0.6
-  },
+  "bump_out": 0.5,
+  "bump_ramp_out": 0.6,
   "note": "The bumps of an insert snap into a groove of the box. More than 0.60 would jam: groove to groove is 39.9"
  },
  "slots": {

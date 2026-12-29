@@ -1,7 +1,7 @@
 /* The geometry of the organizer: every box, insert and base, calculated from the numbers in the geometry file (data -> geom). Used by the page and by the checks (node).
    organizerShapes(M, C): M = the Manifold library, C = the numbers. A cell is [column, row], its centre at column * 42, row * 42 (row 0 = front). z 0 = underside of a box foot.
-   box(cells, units, rooms)      cells of one box, rooms = its spaces: lists of cells without a wall between them
-   insert(cells, units, spec)    for one space; spec = {type, up, turn, cols, rows, pliers, grooves, click, whole: the count of a grid or of lanes is for the whole space, not for every cell,
+   box(cells, units, rooms, how)  cells of one box, rooms = its spaces: lists of cells without a wall between them; how = {wall, ribs} for a light box
+   insert(cells, units, spec)    for one space; spec = {type, up, turn, cols, rows, pliers, grooves, whole: the count of a grid or of lanes is for the whole space, not for every cell,
                                  a, b: the two halves of "half and half", each [fields along the wall between them, fields across it], share: how much of the space the first one gets, in %}; stands on z 0 as printed, in the box it sits at z = floor
    base(nx, ny, screws)          the plate under the boxes; its floor reaches below z 0 when it takes screws */
 (function (root) {
@@ -44,19 +44,20 @@
       }
       return loops;
     }
-    /* The outline of cells, moved inwards by d. Corners are rounded about the same centres whatever d is, so walls keep their thickness around every corner. */
-    const outline = (cells, d) => corners(cells).map(loop => loop.flatMap(({ x, y, a, b, convex }) => {
-      const L = [[-a[1], a[0]], [-b[1], b[0]]], s = convex ? 1 : -1, r = R - s * d, cx = x + s * R * (L[0][0] + L[1][0]), cy = y + s * R * (L[0][1] + L[1][1]);
-      return Array.from({ length: ARC + 1 }, (_, k) => { const t = k / ARC * Math.PI / 2, u = Math.cos(t), v = Math.sin(t); return [cx - s * r * (L[0][0] * u + L[1][0] * v), cy - s * r * (L[0][1] * u + L[1][1] * v)]; });
+    /* The outline of cells, moved inwards by d. Corners are rounded about the same centres whatever d is, so walls keep their thickness around every corner.
+       more(q, p): how much further out the side from corner q to corner p lies; where it differs, the corner between two sides is part of an ellipse */
+    const outline = (cells, d, more = () => 0) => corners(cells).map(loop => loop.flatMap((q, k) => {
+      const { x, y, a, b, convex } = q, n = loop.length, L = [[-a[1], a[0]], [-b[1], b[0]]], s = convex ? 1 : -1, r0 = R - s * (d - more(loop[(k + n - 1) % n], q)), r1 = R - s * (d - more(q, loop[(k + 1) % n])), cx = x + s * R * (L[0][0] + L[1][0]), cy = y + s * R * (L[0][1] + L[1][1]);
+      return Array.from({ length: ARC + 1 }, (_, k) => { const t = k / ARC * Math.PI / 2, u = Math.cos(t), v = Math.sin(t); return [cx - s * (r0 * L[0][0] * u + r1 * L[1][0] * v), cy - s * (r0 * L[0][1] * u + r1 * L[1][1] * v)]; });
     }));
     /* The straight sides of a shape: run = the axis of a wall that ends on it, s = outwards, line = where, from / to = its straight part, mids = the middles of its cells */
     const sides = cells => corners(cells).flatMap(loop => loop.map((q, k) => {
       const p = loop[(k + 1) % loop.length], run = q.b[0] ? 1 : 0, [a, b] = (run ? [q.x, p.x] : [q.y, p.y]).sort((m, n) => m - n);
       return { run, s: run ? -q.b[0] : q.b[1], line: run ? q.y : q.x, from: a + R, to: b - R, mids: Array.from({ length: Math.round((b - a) / g) }, (_, i) => a + (i + .5) * g) };
     }));
-    /* A solid whose outline changes with the height: [[d, z], ...] */
+    /* A solid whose outline changes with the height: [[d, z, more: see outline], ...] */
     function stack(cells, steps) {
-      const rings = steps.map(([d]) => outline(cells, d)), n = rings[0].reduce((s, l) => s + l.length, 0), v = [], f = [];
+      const rings = steps.map(([d, , more]) => outline(cells, d, more)), n = rings[0].reduce((s, l) => s + l.length, 0), v = [], f = [];
       rings.forEach((loops, k) => loops.forEach(l => l.forEach(([x, y]) => v.push(x, y, steps[k][1]))));
       for (let k = 0; k + 1 < rings.length; k++) {
         let at = k * n;
@@ -74,16 +75,35 @@
     const rod = (x, y, d, z0, z1, d1 = d, n = 64) => Manifold.cylinder(z1 - z0, d / 2, d1 / 2, n).translate([x, y, z0]);
     const cup = z => z * G.unit;
 
-    function box(cells, units, rooms, screws = true) {
-      const h = cup(units), e = G.gap / 2, zc = h - K.below_rim, gd = K.groove_depth, lo = K.groove_flat_below, up = K.groove_flat_above, bi = B.rim_bevel_in, s = B.screw_hole;
+    /* how = {wall, ribs: [per room: hollow foot with ribs, or closed floor]}: a light box, the same one with material taken away inside. Without it: the standard box */
+    function box(cells, units, rooms, how = null, screws = true) {
+      const h = cup(units), e = G.gap / 2, zc = h - K.below_rim, gd = K.groove_depth, lo = K.groove_flat_below, up = K.groove_flat_above, bi = B.rim_bevel_in, s = B.screw_hole, bores = [];
       const feet = cells.map(c => stack([c], G.foot.map(([d, z]) => [e + d, z])));
       const body = Manifold.union([stack(cells, [[e, G.foot[3][1]], [e, h - B.rim_bevel_out], [e + B.rim_bevel_out, h]]), ...feet]);
-      const away = rooms.map(q => stack(q, [[IN, B.floor], [IN, zc - lo - gd], [IN - gd, zc - lo], [IN - gd, zc + up], [IN, zc + up + gd], [IN, h - bi], [IN - bi, h], [IN - bi, h + 1]]));
+const thin = how && thinned(units, how.wall), away = rooms.map(q => stack(q, [[IN, B.floor], ...(thin ? slimmer(cells, q, thin) : []), [IN, zc - lo - gd], [IN - gd, zc - lo], [IN - gd, zc + up], [IN, zc + up + gd], [IN, h - bi], [IN - bi, h], [IN - bi, h + 1]]));
       for (const [i, j] of cells) away.push(rod(i * g, j * g, B.push_hole_d, -1, B.floor + 1));
       if (screws) for (const q of corners(cells).flat()) if (q.convex) {                     // one hole per outer corner, from below, closed at the top
-        const m = g / 2 - s.from_cell_centre, x = q.x - m * (q.a[1] + q.b[1]), y = q.y + m * (q.a[0] + q.b[0]); away.push(rod(x, y, s.d, -1, s.depth));
+        const m = g / 2 - s.from_cell_centre, x = q.x - m * (q.a[1] + q.b[1]), y = q.y + m * (q.a[0] + q.b[0]); bores.push([x, y]); away.push(rod(x, y, s.d, -1, s.depth));
       }
+      rooms.forEach((q, k) => { if (how?.ribs?.[k]) for (const c of q) away.push(hollow(c, bores.filter(p => Math.abs(p[0] - c[0] * g) < g / 2 && Math.abs(p[1] - c[1] * g) < g / 2))); });
       return Manifold.difference(body, Manifold.union(away));
+    }
+    /* Where the walls of a light box are thin, from the height `from` to `to`: an outer wall gives way by `out`, a wall between two spaces on each side by `deep`. Null when nothing gets thinner, or the box is too low */
+    function thinned(units, wall) {
+      const q = B.thin, out = B.wall - wall, deep = IN - wall / 2, from = B.floor + q.low, to = cup(units) - K.below_rim - K.groove_flat_below - K.groove_depth - q.band; return wall < B.wall && to - from > 2 * deep + .5 ? { out, deep, from, to } : null;
+    }
+    /* These steps for one space of a box: every side for itself, at 45 degrees, so nothing overhangs. A side counts as a wall between two spaces when the box goes on behind all of it */
+    function slimmer(cells, room, { out, deep, from, to }) {
+      const on = has(cells), inner = (q, p) => { const n = Math.round(Math.hypot(p.x - q.x, p.y - q.y) / g), [a, b] = q.b; for (let i = 0; i < n; i++) if (!on(Math.round((q.x + a * (i + .5) * g + b * g / 2) / g), Math.round((q.y + b * (i + .5) * g - a * g / 2) / g))) return false; return true; };
+      const by = t => (q, p) => Math.min(t, inner(q, p) ? deep : out); return [[0, from], [out, from + out], [deep, from + deep], [deep, to - deep], [out, to - out], [0, to]].map(([t, z]) => [IN, z, by(t)]);
+    }
+    /* What is taken out of the foot of one cell: all but its bottom, its shell, a ring around the push-out hole, four ribs from there into the corners and the walls of the screw holes (bores), which stand on these ribs. An insert stands on them, as high as on a closed floor, and can't rock */
+    function hollow([i, j], bores) {
+      const q = B.thin, F = G.foot, e = G.gap / 2, x = i * g, y = j * g, r = q.rib, side = e + F[1][0] + q.shell, slope = e + F[3][0] + F[3][1] + q.shell * Math.SQRT2, z1 = B.floor + 1, near = B.push_hole_d / 2 + r / 2, far = g / 2;
+      const keep_ = [rod(x, y, B.push_hole_d + 2 * r, 0, z1)], turned = (a, poly) => poly.map(([u, v]) => [x + u * a[0] - v * a[1], y + u * a[1] + v * a[0]]);
+      for (const a of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) keep_.push(rise(flat([turned(a.map(v => v * Math.SQRT1_2), bar(near, far * 1.3, -r / 2, r / 2))]), 0, z1));
+      for (const [u, v] of bores) keep_.push(rod(u, v, B.screw_hole.d + 2 * q.boss, 0, z1));
+      return stack([[i, j]], [[side, q.bottom], [side, slope - side], [IN + .1, slope - IN - .1], [IN + .1, B.floor + .5]]).subtract(Manifold.union(keep_));
     }
 
     /* Where walls stand along one axis (0 = x, 1 = y): the box inside is filled with slots of at least `slot`. Where the space is stepped, a wall follows on the line of the step. */
@@ -205,8 +225,8 @@
 
     function insert(cells, units, spec) {
       const up = raised(units, spec), base = floorOf(cells, spec) + cup(up), top = cup(units) - I.below_rim - B.floor, zc = cup(units) - K.below_rim - B.floor, L = layout(cells, spec), whole = flat(outline(cells, BODY + .004));
-      const c = K[spec.click || 'firm'], out = c.bump_out, half = K.bump_flat / 2, parts = [stack(cells, [[BODY + I.bottom_bevel, 0], [BODY, I.bottom_bevel], [BODY, base]])];
-      const profile = [[-.5, zc - half - K.bump_ramp_in], [0, zc - half - K.bump_ramp_in], [out, zc - half], [out, zc + half], [0, zc + half + c.bump_ramp_out], [-.5, zc + half + c.bump_ramp_out]];
+      const out = K.bump_out, half = K.bump_flat / 2, parts = [stack(cells, [[BODY + I.bottom_bevel, 0], [BODY, I.bottom_bevel], [BODY, base]])];
+      const profile = [[-.5, zc - half - K.bump_ramp_in], [0, zc - half - K.bump_ramp_in], [out, zc - half], [out, zc + half], [0, zc + half + K.bump_ramp_out], [-.5, zc + half + K.bump_ramp_out]];
       /* On the end of a wall that runs along `axis`: at = the grid line, v = place along it, s = side, w = width. Wider than its wall (t): it widens upwards at 45 degrees, nothing starts in mid-air */
       const bump = (axis, at, v, s, w, t = w) => {
         const e = at - s * BODY; w -= .02; let m = Manifold.extrude(flat([profile]), w).rotate([90, 0, 0]).translate([0, w / 2, 0]);
@@ -295,6 +315,6 @@
     }
     const block = (cells, units) => rise(flat(outline(cells, .25)), 0, units * 7);          // a stand-in for a box no printer takes: only to be seen
     let loops = null; const keyLoops = () => loops ??= keyFlat(0, 0, C.key.pull).toPolygons().map(l => [...l].map(p => [p[0], p[1]]));
-    return { box, insert, base, key, keyLoops, block, mesh, floorOf, inOneCell, layout, outline, corners, sides, places, raised, fits, isRect, range, IN, BODY };
+    return { box, thinned, insert, base, key, keyLoops, block, mesh, floorOf, inOneCell, layout, outline, corners, sides, places, raised, fits, isRect, range, IN, BODY };
   };
 })(typeof module === 'object' ? module.exports : window);

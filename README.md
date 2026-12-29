@@ -15,7 +15,7 @@ In the browser. Nothing to install.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/builder.webp">
-  <img src="docs/images/demo.webp" width="100%" alt="Boxes are drawn on a base, filled with red inserts, the base is made wider, and the print window opens.">
+  <img src="docs/images/demo.webp" width="100%" alt="Boxes are drawn on a base and pulled larger at a corner, filled with red inserts and made lighter; the base is pulled larger and prints in parts, and the print window opens.">
 </picture>
 
 </div>
@@ -59,6 +59,20 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 </td>
 </tr>
 </table>
+
+### Light boxes
+
+<img src="docs/images/light.webp" width="100%" alt="A standard box and a light box, cut open. The light one has thinner walls and a hollow foot with ribs.">
+
+**Weight**, on the left, sets how much filament the boxes take. All three fit the same inserts, bases and boxes, so you can mix them and change your mind later: a light box is the standard one with material taken away inside.
+
+| Weight | What it is |
+|---|---|
+| Standard | Walls of 1.2 mm, 2.9 mm between two spaces, a closed foot with infill |
+| Light | Walls of 0.84 mm, thicker only around the click and at the floor. Ribs under every insert; a space without an insert keeps a closed floor. About 30 % less filament: a box of 2 × 2 cells, 70 mm high, without walls inside, takes 35 g instead of 50 g. |
+| Own | Walls 0.8, 1.0 or 1.2 mm, foot with ribs or closed, infill 8, 12 or 20 % |
+
+The builder shows what your choice saves. Walls and foot make the difference, infill hardly does. Thinner walls give way more, so an insert holds a little less firmly in a light box, most of all in large boxes without walls inside.
 
 ### Bases
 
@@ -129,7 +143,8 @@ This is an early version. The files are checked by calculation; only some pieces
 | Piece | State |
 |---|---|
 | Box, 2 × 2 cells, 105 mm high | Printed in PETG with glass fibre on an X1 Carbon with the 0.4 mm nozzle and on an A1 mini with the 0.6 mm nozzle; both good |
-| Inserts | An earlier version, printed in PETG, fits, but its click was too gentle. The firmer click used here has not been judged yet. |
+| Inserts | Two earlier versions, printed in PETG, fit: the click of the first was too gentle, that of the second too hard to push out. The one used here lies between them and is not printed yet. |
+| Light boxes | Not printed yet. Print one of them with its insert first. |
 | Base, keys between its parts, pliers saddle | Not printed yet. For a base in several parts, print the small test under **Base parts** first. |
 | 0.6 mm nozzle, all other printers | Settings come from Bambu Studio; no finished print yet |
 | Browser | Tested in Chrome, on a computer. Not made for phones. |
@@ -150,7 +165,7 @@ npm test        # checks shapes, base parts, plates and the print file
 | File | Purpose |
 |---|---|
 | `src/page.html` | The page: layout, plan, 3D view, print window |
-| `src/shapes.js` | Geometry of boxes, inserts, bases and keys |
+| `src/shapes.js` | Geometry of boxes, light boxes, inserts, bases and keys |
 | `src/design.js` | The design, base parts, plates, time and weight |
 | `src/project.js` | Writes the Bambu Studio project and the plain 3MF files |
 | `src/scenes.js` | Drawer, tool chest, workbench and desk |
