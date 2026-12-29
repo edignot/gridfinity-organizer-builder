@@ -54,7 +54,7 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 <b>Bases up to 50 × 50 cells.</b> A base larger than the print bed is cut into parts, by itself or where you want it, and small keys hold them together.
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/print.webp" alt="The print window with a list of pieces and six plates"><br>
+<img src="docs/images/print.webp" alt="The print window with a list of pieces, the choice of plates and every plate from above"><br>
 <b>Plates that are ready.</b> Every piece is placed, with time and weight. Print all of it, or only what is missing.
 </td>
 </tr>
@@ -82,6 +82,16 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 | Own fields | 1 to 12 columns and rows; 1 × 1 is an open tray |
 
 Inserts click into the box and can be exchanged later. To take one out, push it up from below with a finger.
+
+### Plates
+
+The print window shows every plate before you save. Three ways to fill them:
+
+| Way | What it does |
+|---|---|
+| Fewest | One filament on each plate, and each as full as possible. The usual choice. |
+| By height | Bases, boxes of one height and inserts apart, no plate over about 10 hours unless one piece alone takes longer. More plates, but less is lost if a print fails. |
+| All on one | Different filaments on one plate. The printer then changes filament in every layer that has more than one, which usually takes much longer and wastes filament; the builder shows how much before you save. For Bambu Lab printers with an AMS or a second nozzle, and filaments with similar temperatures (not PETG with PLA). When it can't be done, the builder uses the fewest plates and says why. |
 
 ### Controls
 
@@ -116,7 +126,7 @@ This is an early version. The files are checked by calculation; only some pieces
 
 | Piece | State |
 |---|---|
-| Box, 2 × 2 cells, 105 mm high | Printed in PETG with glass fibre on an X1 Carbon, 0.4 mm nozzle; good |
+| Box, 2 × 2 cells, 105 mm high | Printed in PETG with glass fibre on an X1 Carbon with the 0.4 mm nozzle and on an A1 mini with the 0.6 mm nozzle; both good |
 | Inserts | An earlier version, printed in PETG, fits, but its click was too gentle. The firmer click used here has not been judged yet. |
 | Base, keys between its parts, pliers saddle | Not printed yet. For a base in several parts, print the small test under **Base parts** first. |
 | 0.6 mm nozzle, all other printers | Settings come from Bambu Studio; no finished print yet |

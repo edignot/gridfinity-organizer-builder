@@ -35,10 +35,20 @@ test('a base of any size is cut into parts the printer takes, without a gap', ()
 
 test('every piece lies on a plate, and the print file is complete', async () => {
   const d = L.clean({ base: [8, 5], plate: 'screws', boxes: [{ cells: R(0, 0, 2, 2), units: 15, fill: { '0,0': { type: '25-slots' }, '1,1': { type: '9-slots' } } }, { cells: [[3, 0], [4, 0], [3, 1]], units: 5, open: ['3,0,x', '3,0,y'], fill: { '3,0': { type: '3-lanes' } } }] });
-  const list = L.chosen(d, L.pieces(d)).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; }), P = L.who(d), plates = L.plates(list, P), n = new Map();
-  for (const p of plates) { assert.ok(p.min > 0 && p.g > 0); for (const [k, x, y] of p.items) { n.set(k, (n.get(k) || 0) + 1); assert.ok(Math.abs(x) < P.bed[0] / 2 && Math.abs(y) < P.bed[1] / 2); } }
-  for (const q of list) assert.equal(n.get(q.key), q.n, q.name);
-  const zip = Buffer.from(await O.project(D, d, P, plates, list)), text = zip.toString('latin1'); assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  const list = L.chosen(d, L.pieces(d)).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; }), P = L.who(d);
+  for (const how of L.WAYS) {
+    const plates = L.filled(list, P, how), n = new Map();
+    for (const p of plates) { assert.ok(p.min > 0 && p.g > 0); for (const [k, x, y] of p.items) { n.set(k, (n.get(k) || 0) + 1); assert.ok(Math.abs(x) < P.bed[0] / 2 && Math.abs(y) < P.bed[1] / 2); } }
+    for (const q of list) assert.equal(n.get(q.key), q.n, `${how}: ${q.name}`);
+    if (how === 'few') assert.ok(plates.every(p => p.names.length === 1), 'one filament on each plate');
+  }
+  const small = L.clean({ base: [2, 1], plate: 'none', lay: 'one', boxes: [{ cells: R(0, 0, 1, 1), units: 5, fill: { '0,0': { type: '9-slots' } } }] }), two = L.chosen(small, L.pieces(small)).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; }), one = L.plates(two, P, 'one');
+  assert.equal(one.length, 1); assert.ok(one[0].tower && one[0].swaps > 50 && one[0].g > L.plates(two, P).reduce((s, p) => s + p.g, 0), 'two filaments on one plate: a prime tower, and more filament');
+  for (const printer of Object.keys(D.printers)) {
+    const [same, far] = ['#161618', '#f2c200'].map(c => { const P = L.who(L.clean({ ...small, printer, fil: [{ k: 'petg', c: '#161618' }, { k: 'bambu-cf', c }] })), sum = L.plates(two, P).reduce((s, p) => s + p.g, 0); return [L.plates(two, P, 'one')[0].g - sum, P.heads]; });
+    assert.ok(same[0] > 0 && (same[1] > 1 ? Math.abs(same[0] - far[0]) < .01 : far[0] > same[0] + 5), `${printer}: colours far apart waste more filament, but not when each has a nozzle of its own: ${same} ${far}`);
+  }
+  const plates = L.filled(list, P, d.lay), zip = Buffer.from(await O.project(D, d, P, plates, list)), text = zip.toString('latin1'); assert.equal(zip.readUInt32LE(0), 0x04034b50);
   for (const f of ['[Content_Types].xml', '3D/3dmodel.model', 'Metadata/project_settings.config', 'Metadata/model_settings.config']) assert.ok(text.includes(f), f);
 });
 

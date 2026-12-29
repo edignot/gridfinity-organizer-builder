@@ -213,7 +213,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
 @media (max-height:860px) and (min-width:1181px){header{padding:9px 24px 8px}footer{padding:7px 24px}aside{padding:10px 22px}.app{min-height:640px}section+section{margin-top:11px}.choice+.choice{margin-top:6px}.choice+.choice.next{margin-top:8px}.choice .say{margin-top:3px}}          /* a small laptop: everything closer together, so the kind of base is in sight */
 @media (max-width:1180px){.app{grid-template-columns:424px minmax(0,1fr);grid-template-rows:auto 54vh auto auto;height:auto}aside.left{grid-row:2/4}aside.right{border-top:1px solid var(--line)}}
 @media (max-width:760px){.app{display:block}.view{height:56vh}aside.left,aside.right{border:0;border-top:1px solid var(--line)}header,footer{flex-wrap:wrap}header p{flex-basis:100%}
-  dialog{padding:18px 16px}dialog h2{flex-wrap:wrap}dialog h2 span{flex:1 0 100%}.list label{grid-template-columns:18px minmax(0,1fr) auto auto;row-gap:4px}.list .name{grid-column:2/-1}.list .step{grid-column:2}dialog .end{flex-wrap:wrap}dialog .end p{flex:1 0 100%}}          /* a phone */
+  dialog{padding:18px 16px}dialog h2{flex-wrap:wrap}dialog h2 span{flex:1 0 100%}.list label{grid-template-columns:18px minmax(0,1fr) auto auto;row-gap:4px}.list .name{grid-column:2/-1}.list .step{grid-column:2}dialog .end{flex-wrap:wrap;position:sticky;bottom:-18px;margin-bottom:-18px;padding:12px 0 18px;background:var(--surface)}dialog .end p{flex:1 0 100%}}          /* a phone */
 </style>
 </head>
 <body>
@@ -251,6 +251,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
   <div class="list" id="list"></div>
   <div class="opts"><span>Click of the inserts</span><div class="seg" id="click" role="group" aria-label="Click of the inserts"></div></div><p class="say" id="clicksay"></p>
   <p class="say warn" id="toobig"></p>
+  <div class="opts"><span>Plates</span><div class="seg" id="lay" role="group" aria-label="How the plates are filled"></div></div><p class="say" id="laysay"></p>
   <ul class="plates" id="plates"></ul>
   <div class="done" id="done" hidden><p>Saved in your Downloads: <code id="file"></code></p><p id="donesay"></p></div>
   <div class="end"><p id="note"></p><button class="small" id="close">Close</button><button class="main" id="make" style="margin:0">Save the print file</button></div></dialog>
@@ -666,7 +667,7 @@ function explain(cells, spec, units) {                               // what thi
 const inputs = q => [...q.querySelectorAll('button,input,select')];
 function show() {
   const on = document.activeElement, home = on?.closest('[id]'), nth = home && home !== on ? inputs(home).indexOf(on) : -1;
-  if (d.plate === 'none') mode = 'boxes'; list = L.pieces(d).map(piece); if (made.size > 600) { const now = new Set(list.map(q => q.key)); for (const [k, p] of made) if (!now.has(k)) { p.shape?.dispose(); p.edges?.dispose(); made.delete(k); } } const plates = L.plates(todo(), P()); numbered(plates); drawPlan(); $('#see').hidden = mode === 'base';
+  if (d.plate === 'none') mode = 'boxes'; list = L.pieces(d).map(piece); if (made.size > 600) { const now = new Set(list.map(q => q.key)); for (const [k, p] of made) if (!now.has(k)) { p.shape?.dispose(); p.edges?.dispose(); made.delete(k); } } const plates = L.filled(todo(), P(), d.lay); numbered(plates); drawPlan(); $('#see').hidden = mode === 'base';
   for (const [k, b] of views) { b.setAttribute('aria-pressed', mode === k); b.disabled = k === 'base' && d.plate === 'none'; } $('#undo').disabled = !past.length; $('#redo').disabled = !ahead.length;
   const [nx, ny] = d.base, times = l => l.join(' × '), big = d.boxes.map((b, i) => L.tooBig(d, b.cells) ? i + 1 : 0).filter(Boolean); steppers(d);
   printing(); $('#printersay').textContent = `One piece: up to ${times(L.largest(d))} cells${L.limits(d).length > 1 ? ', either way round' : ''}.`;
@@ -704,7 +705,7 @@ function show() {
     $('#copy').disabled = !spot(b); $('#copy').title = spot(b) ? 'The same box once more' : 'No free place of this shape on the base';
   }
   const say = [n('base') ? `base ${nx} × ${ny}` : '', some(n('key'), 'key'), some(n('box'), 'box'), some(n('insert'), 'insert')].filter(Boolean).join(', '); $('#sum').textContent = say ? say[0].toUpperCase() + say.slice(1) : 'Nothing yet'; $('#sumsay').textContent = plates.length ? `Chosen to print: ${total(plates)}` : list.length ? 'Nothing chosen to print' : 'Make a box or choose a base plate';
-  if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = `${plates.length ? ' · ' : ''}${big.length} box${big.length > 1 ? 'es' : ''} too large for the ${P().name}`; $('#sumsay').append(w); }
+  if (big.length) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = ` · ${big.length} box${big.length > 1 ? 'es' : ''} too large for the ${P().name}`; $('#sumsay').append(w); }
   $('#print').disabled = !list.length; if ($('#dialog').open) drawDialog(); if (nth >= 0 && !on.isConnected) inputs(home)[nth]?.focus({ preventScroll: true });          // what was used last is made anew: the keyboard stays there
   const now = `${mode} ${sel.box} ${sel.cell}`; if (now !== seen3 && !drag) { seen3 = now; if (mode === 'boxes') reveal(); } shades(); keep(); draw3d();
 }
@@ -769,7 +770,7 @@ const todo = () => L.chosen(d, list), total = p => `about ${time(p.reduce((s, q)
 function spot(b) { const lo = [0, 1].map(a => G.range(b.cells, a)[0]); let best = null; for (let y = 0; y < d.base[1]; y++) for (let x = 0; x < d.base[0]; x++) { const far = Math.hypot(x - lo[0], y - lo[1]) - (x > lo[0] ? .01 : 0); if (best && far >= best.far) continue; const q = L.shift(b, x - lo[0], y - lo[1]); if (L.fits(d, q)) best = { far, q }; } return best?.q ?? null; }          // the nearest free place
 $('#copy').onclick = () => { const q = spot(box()); if (q) change({ ...d, boxes: [...d.boxes, q] }, { box: d.boxes.length, cell: null }); };
 $('#remove').onclick = removeBox; $('#undo').onclick = () => step(past, ahead); $('#redo').onclick = () => step(ahead, past); $('#hintundo').onclick = () => step(past, ahead); $('#auto').onclick = () => { const { split, ...rest } = d; change(rest); tell('The builder cuts the base again.'); };
-$('#clear').onclick = () => { const n = d.boxes.length; change({ ...EMPTY, base: d.base, printer: d.printer, nozzle: d.nozzle, fil: d.fil, plate: d.plate, click: d.click, ...(d.split && { split: d.split }) }, { box: -1, cell: null }); if (n) tell(n > 1 ? `All ${n} boxes removed.` : 'The box is removed.'); };
+$('#clear').onclick = () => { const n = d.boxes.length; change({ ...EMPTY, base: d.base, printer: d.printer, nozzle: d.nozzle, fil: d.fil, plate: d.plate, click: d.click, ...(d.split && { split: d.split }), ...(d.lay && { lay: d.lay }) }, { box: -1, cell: null }); if (n) tell(n > 1 ? `All ${n} boxes removed.` : 'The box is removed.'); };
 $('#see').onclick = e => { look.see = !look.see; e.target.setAttribute('aria-pressed', look.see); e.target.textContent = look.see ? 'Show the boxes' : 'See inside'; draw3d(); };
 addEventListener('keydown', e => { if ($('#dialog').open || e.target.closest?.('input,select,dialog')) return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); } else if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'boxes' && box() && !drag) { e.preventDefault(); removeBox(); } });
 addEventListener('hashchange', () => { load(); show(); });
@@ -786,19 +787,31 @@ function drawDialog() {
   $('#all').onclick = () => want({}); $('#none').onclick = () => only(() => false); $('#onlyins').onclick = () => only(q => q.kind === 'insert');
   fill('#click', [['firm', 'Firm'], ['extra', 'Extra firm']].map(([k, t]) => button(t, d.click === k, () => { last = null; change({ ...d, click: k }); })));
   $('#clicksay').textContent = d.click === 'firm' ? 'The usual one: made to hold when the box is shaken. Push an insert out from below with a finger.' : 'Bumps 0.05 mm longer, the most the groove of the box takes: harder to push out.';
-  const plates = L.plates(todo(), P()), name = p => { const m = new Map(); p.items.forEach(([k]) => m.set(k, (m.get(k) || 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? `${n} × ` : '') + list.find(q => q.key === k).name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; '); };
+  const pick = todo(), plates = L.filled(pick, P(), d.lay), name = p => { const m = new Map(); p.items.forEach(([k]) => m.set(k, (m.get(k) || 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? `${n} × ` : '') + list.find(q => q.key === k).name.replace(/(\d) x (\d)/g, '$1 × $2')).join('; '); };
+  fill('#lay', [['few', 'Fewest'], ['high', 'By height'], ['one', 'All on one']].map(([k, t]) => button(t, (d.lay ?? 'few') === k, () => { last = null; change({ ...d, lay: k }); }))); $('#laysay').textContent = filling(pick, plates);
   fill('#plates', plates.map((p, i) => {                              // the bed from above, the front at the bottom
-    const li = document.createElement('li'), [bw, bh] = P().bed, w2 = bw / 2, h2 = bh / 2, c = d.fil[p.fil - 1].c, no = dark(c), [cx, cy] = P().corner || [0, 0], t = document.createElement('b'), u = document.createElement('span'); li.title = name(p);
-    const things = p.items.map(([k, x, y]) => { const q = list.find(o => o.key === k), cells = q.kind === 'key' ? null : q.kind === 'base' ? Array.from({ length: q.args[0] * q.args[1] }, (_, i) => [i % q.args[0], Math.floor(i / q.args[0])]) : q.args[0], [ax, ay] = q.mesh.at;
+    const li = document.createElement('li'), [bw, bh] = P().bed, w2 = bw / 2, h2 = bh / 2, [cx, cy] = P().corner || [0, 0], t = document.createElement('b'), u = document.createElement('span'); li.title = name(p);
+    const things = p.items.map(([k, x, y]) => { const q = list.find(o => o.key === k), c = d.fil[q.fil - 1].c, no = dark(c), cells = q.kind === 'key' ? null : q.kind === 'base' ? Array.from({ length: q.args[0] * q.args[1] }, (_, i) => [i % q.args[0], Math.floor(i / q.args[0])]) : q.args[0], [ax, ay] = q.mesh.at;
       if (!cells) return `<path transform="translate(${x} ${-y})" d="${path(G.keyLoops())}" fill="${c}" stroke="${mix(c, no ? '#ffffff' : '#000000', .4)}" stroke-width=".8"/>`;
-      return `<g transform="translate(${x - ax} ${ay - y})"><path d="${path(G.outline(cells, q.kind === 'insert' ? G.BODY : .25))}" fill="${c}"/>${q.kind === 'insert' ? '' : cells.map(c => `<path d="${path(G.outline([c], 3))}" fill="${mix(c, no ? '#ffffff' : '#000000', no ? .16 : .45)}"/>`).join('')}</g>`; }).join('');
-    li.innerHTML = `<svg viewBox="${-Math.max(w2, h2) - 2} ${-Math.max(w2, h2) - 2} ${Math.max(bw, bh) + 4} ${Math.max(bw, bh) + 4}" aria-hidden="true"><path d="M${-w2} ${-h2}h${bw}v${bh}h${cx - bw}v${-cy}h${-cx}Z" fill="${no ? '#a6a6a6' : '#141414'}" stroke="#5c5c5c" stroke-width="2"/>${things}</svg>`;
-    t.textContent = `Plate ${i + 1}: ${{ base: 'base', box: p.items.length > 1 ? 'boxes' : 'box', insert: p.items.length > 1 ? 'inserts' : 'insert', key: 'keys' }[p.kind]}${p.kind === 'base' && p.items.some(([k]) => k === 'key') ? ' and keys' : ''}`; u.innerHTML = `${time(p.min)}, ${Math.round(p.g)} g<br>${O.esc(P().fil[p.fil - 1].name)}`; li.append(t, u); return li; }));
+      return `<g transform="translate(${x - ax} ${ay - y})"><path d="${path(G.outline(cells, q.kind === 'insert' ? G.BODY : .25))}" fill="${c}"${no ? ` stroke="${mix(c, '#ffffff', .5)}" stroke-width="2"` : ''}/>${q.kind === 'insert' ? '' : cells.map(c => `<path d="${path(G.outline([c], 3))}" fill="${mix(c, no ? '#ffffff' : '#000000', no ? .16 : .45)}"/>`).join('')}</g>`; }).join('');
+    li.innerHTML = `<svg viewBox="${-Math.max(w2, h2) - 2} ${-Math.max(w2, h2) - 2} ${Math.max(bw, bh) + 4} ${Math.max(bw, bh) + 4}" aria-hidden="true"><path d="M${-w2} ${-h2}h${bw}v${bh}h${cx - bw}v${-cy}h${-cx}Z" fill="#141414" stroke="#5c5c5c" stroke-width="2"/>${things}${p.tower ? `<rect x="${p.tower.at[0] - p.tower.size[0] / 2 + 2}" y="${-p.tower.at[1] - p.tower.size[1] / 2 + 2}" width="${p.tower.size[0] - 4}" height="${p.tower.size[1] - 4}" rx="3" fill="none" stroke="#a6a6a6" stroke-width="2.5" stroke-dasharray="6 4"/>` : ''}</svg>`; const many = k => p.items.filter(([key]) => list.find(o => o.key === key).kind === k).length > 1;
+    t.textContent = `Plate ${i + 1}: ${and(p.kinds.map(k => ({ base: 'base', box: many(k) ? 'boxes' : 'box', insert: many(k) ? 'inserts' : 'insert', key: many(k) ? 'keys' : 'key' })[k]))}`; u.innerHTML = `${time(p.min)}, ${Math.round(p.g)} g<br>${O.esc(and(p.names))}`; li.append(t, u); return li; }));
   $('#note').textContent = plates.length ? `${total(plates)[0].toUpperCase()}${total(plates).slice(1)}${P().key ? '' : ', a rough guess for this printer'}. ${notes().join(' ')}`.trim() : 'Choose at least one piece.'; $('#make').disabled = !plates.length; $('#done').hidden = !last;
+}
+const and = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '';
+function filling(pick, plates) {                                     // what the chosen way of filling the plates means for this design
+  if (!pick.length) return ''; const spools = new Set(pick.map(q => P().slot[q.fil - 1])).size, n = `${plates.length} plate${plates.length > 1 ? 's' : ''}`;
+  if (d.lay === 'high') return `Bases, boxes of one height and inserts apart, no plate over about ${D.hours} hours unless one piece alone takes longer. More plates, but less is lost if a print fails.`;
+  if (d.lay !== 'one') return spools > 1 ? 'One filament on each plate, and each as full as possible, the way slicers do it.' : 'As few plates as possible, the way slicers do it.';
+  const fils = pick.map(q => q.fil), one = L.plates(pick, P(), 'one'); if (one && spools < 2) return 'Everything on one plate. There is only one filament, so nothing has to be changed.';
+  if (one) { const few = L.plates(pick, P()), sum = (l, k) => l.reduce((s, p) => s + p[k], 0), more = one[0].min - sum(few, 'min'), layers = Math.max(...pick.map(q => q.mesh.size[2])) / .2; return `The filament is changed about ${one[0].swaps} times${one[0].swaps > .8 * layers ? ', in almost every layer' : ''}: ${more < 5 ? 'about as fast, but' : `about ${time(more)} longer and`} ${Math.max(1, Math.round(one[0].g - sum(few, 'g')))} g more filament than ${few.length} plates with one filament each. Needs an AMS${spools > 2 ? '' : ' or a second nozzle'}. Dashed: the prime tower, which cleans the nozzle.`; }
+  if (spools > 1 && !P().key) return `For a printer of another brand every plate has one filament: ${n}.`;
+  if (spools > 1 && !L.mixes(fils, P())) return `${and([...new Set(fils.map(f => P().fil[f - 1].name))])} need different temperatures and can't share a plate: ${n}.`;
+  return `Too much for one plate of the ${P().name}: ${n}, one filament on each.`;
 }
 function notes() {                                                   // what to know before this is printed
   const used = [...new Set(todo().map(q => q.fil - 1))], f = used.map(i => P().fil[i]), first = d.printer === 'x1c' && d.nozzle === .4 && d.fil.every((q, i) => q.k === D.usual[i === 1 ? 1 : 0].k), out = [];
-  if (!first) out.push('Only the X1 Carbon with the 0.4 nozzle has been tried so far: print one box with one insert first.'); else if (used.includes(1)) out.push(D.note);
+  if (!first) out.push('Tried so far: the X1 Carbon with the 0.4 nozzle, and a box from the A1 mini with the 0.6. Print one box with one insert first.'); else if (used.includes(1)) out.push(D.note);
   if (todo().some(q => q.kind === 'key')) out.push('The keys of the base are new: print the small test under Base parts first.');
   const hard = f.filter(q => q.kind === 'fibre'); if (hard.length) out.push('Fibres need a hardened nozzle.');
   if (f.some(q => q.kind === 'pla')) out.push('The click was made for PETG; PLA is stiffer.'); if (f.some(q => q.kind === 'asa')) out.push('ASA and ABS shrink: print base, boxes and inserts from the same plastic.');
@@ -807,11 +820,11 @@ function notes() {                                                   // what to 
 function save() { const a = document.createElement('a'); a.href = URL.createObjectURL(last.blob); a.download = last.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 $('#print').onclick = () => { last = null; drawDialog(); $('#dialog').showModal(); };
 async function file(design, pick) {                                  // the print file of these pieces
-  const t = new Date(), two = n => String(n).padStart(2, '0'), who = L.who(design), plates = L.plates(pick, who), many = !!who.key && plates.length > O.MOST, name = O.fileName(D, design, pick, `${two(t.getMonth() + 1)}-${two(t.getDate())}-${two(t.getHours())}${two(t.getMinutes())}`, plates.length);
+  const t = new Date(), two = n => String(n).padStart(2, '0'), who = L.who(design), plates = L.filled(pick, who, design.lay), many = !!who.key && plates.length > O.MOST, name = O.fileName(D, design, pick, `${two(t.getMonth() + 1)}-${two(t.getDate())}-${two(t.getHours())}${two(t.getMinutes())}`, plates.length);
   return { name, many, blob: new Blob([await O[who.key ? 'project' : 'models'](D, design, who, plates, pick, name)], { type: who.key && !many ? 'model/3mf' : 'application/zip' }) };
 }
 async function trial() {                                             // two small parts of the base with one key, to feel it before the large ones
-  const t = L.clean({ ...d, base: [4, 2], split: [[0, 0, 2, 2], [2, 0, 2, 2]], boxes: [], want: {} }), pick = L.pieces(t).map(piece); last = await file(t, pick); save(); const p = L.plates(pick, L.who(t)); tell(`Saved in your Downloads: ${last.name}, ${total(p)}.`, false); last = null;
+  const t = L.clean({ ...d, base: [4, 2], split: [[0, 0, 2, 2], [2, 0, 2, 2]], boxes: [], want: {} }), pick = L.pieces(t).map(piece); last = await file(t, pick); save(); const p = L.filled(pick, L.who(t), t.lay); tell(`Saved in your Downloads: ${last.name}, ${total(p)}.`, false); last = null;
 }
 $('#make').onclick = async () => {
   $('#make').disabled = true; last = await file(d, todo());

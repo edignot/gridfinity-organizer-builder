@@ -97,6 +97,12 @@
       fil.push(own ? { ...(lacks(printer, own) ? { k: 'petg' } : own), c: /^#[0-9a-f]{6}$/i.test(q.c) ? q.c.toLowerCase() : fil[0].c } : { ...fil[0], same: true });
       return { printer, nozzle, fil };
     }
+    /* What has to be flushed out of the nozzle when colour a is followed by colour b, in mm³, the way Bambu Studio calculates it: more for a lighter or another colour; least = what is in the nozzle anyway */
+    function flushed(a, b, least) {
+      const of = c => { const [r, g, u] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), v = Math.max(r, g, u), k = v - Math.min(r, g, u), h = k && (v === r ? ((g - u) / k + 6) % 6 : v === g ? (u - r) / k + 2 : (r - g) / k + 4) * Math.PI / 3; return { x: k * Math.cos(h), y: k * Math.sin(h), v, l: .3 * r + .59 * g + .11 * u }; }, p = of(a), q = of(b);
+      let hue = Math.min(1.2, Math.hypot(p.x - q.x, p.y - q.y)), light = q.l >= p.l ? (q.l - p.l) ** .7 * 560 : (p.l - q.l) * 80; if (q.l < p.l) hue = Math.min(.67 * q.v + .33 * p.v, hue); hue *= 230;
+      return Math.min(900, Math.round(Math.max(60, Math.sqrt(hue * hue + light * light + hue * light)) + least));
+    }
     const colour = c => (D.colours.find(q => q[1] === c)?.[0] ?? '').toLowerCase(), told = new Map();
     /* A piece's filament: 1 boxes, 2 inserts, 3 base. Times are measured for boxes with the base, and for inserts */
     const like = fil => fil === 2 ? 2 : 1;
@@ -104,8 +110,9 @@
       const key = JSON.stringify([d.printer, d.nozzle, d.fil]); if (told.has(key)) return told.get(key);
       const own = isOwn(d.printer), at = `${own ? 'x1c' : d.printer} ${d.nozzle}`, p = own ? { name: d.printer.name, bed: [d.printer.w, d.printer.d], area: [0, 0, d.printer.w, d.printer.d], corner: null } : D.printers[d.printer], t = D.times[at];
       const heavy = f => { const c = D.sets.sets[at].fil[f].cols; return c.filament_density[0] * c.filament_flow_ratio[0]; }, k = d.fil.map(f => f.k === 'own' ? D.kinds[f.kind][1] : f.k);
-      const out = { ...p, key: own ? null : d.printer, at, nozzle: d.nozzle, times: t, rate: k.map((f, i) => t.rate[like(i + 1) - 1] * (t.fil[f]?.[like(i + 1) - 1] ?? 1)), least: k.map((f, i) => [t.least[like(i + 1)] + Math.min(0, t.slow[f] - t.slow[D.usual[like(i + 1) - 1].k]), t.slow[f] + 1.5]), heavy: k.map((f, i) => heavy(f) / heavy(D.usual[like(i + 1) - 1].k)),
-        fil: d.fil.map((f, i) => ({ colour: f.c, name: `${colour(f.c)} ${f.k === 'own' ? f.name : D.fils[f.k].short}`.trim(), kind: f.k === 'own' ? D.fils[k[i]].kind : D.fils[f.k].kind })) };
+      const bare = d.fil.map(({ same, ...f }) => JSON.stringify(f)), spools = [...new Set(bare)], of = k => D.sets.sets[at].cfg[k] ?? D.sets.base[k], least = +of('nozzle_volume')[0], heat = (f, k) => f.k === 'own' ? [f.nozzle, f.bed] : ['nozzle_temperature', 'textured_plate_temp'].map(q => +D.sets.sets[at].fil[k].cols[q][0]);          // the spools of a design: a filament used twice is one
+      const out = { ...p, slot: bare.map(b => spools.indexOf(b) + 1), flush: spools.map(a => spools.map(b => a === b ? 0 : flushed(JSON.parse(a).c, JSON.parse(b).c, least))), heads: (of('extruder_max_nozzle_count') ?? ['1']).reduce((s, n) => s + +n, 0), key: own ? null : d.printer, at, nozzle: d.nozzle, times: t, rate: k.map((f, i) => t.rate[like(i + 1) - 1] * (t.fil[f]?.[like(i + 1) - 1] ?? 1)), least: k.map((f, i) => [t.least[like(i + 1)] + Math.min(0, t.slow[f] - t.slow[D.usual[like(i + 1) - 1].k]), t.slow[f] + 1.5]), heavy: k.map((f, i) => heavy(f) / heavy(D.usual[like(i + 1) - 1].k)),
+        fil: d.fil.map((f, i) => ({ colour: f.c, name: `${colour(f.c)} ${f.k === 'own' ? f.name : D.fils[f.k].short}`.trim(), kind: f.k === 'own' ? D.fils[k[i]].kind : D.fils[f.k].kind, heat: heat(f, k[i]) })) };
       told.set(key, out); return out;
     }
     /* A design from outside (address, storage): only what makes sense stays */
@@ -119,7 +126,7 @@
         const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }; if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
       }
       const split = []; for (const p of Array.isArray(d?.split) ? d.split : []) if (Array.isArray(p) && p.length === 4 && p.every(Number.isInteger) && p[0] >= 0 && p[1] >= 0 && p[2] > 0 && p[3] > 0 && p[0] + p[2] <= out.base[0] && p[1] + p[3] <= out.base[1] && !split.some(q => over(p, q))) split.push([...p]);
-      if (split.length) out.split = split; return out;
+      if (split.length) out.split = split; if (['high', 'one'].includes(d?.lay)) out.lay = d.lay; return out;          // lay: how the plates are filled, left out: 'few'
     }
 
     // ---------- what fits on the printer
@@ -284,38 +291,74 @@
     const corner = cells => { const l = S.outline(cells, S.BODY); let a = 0; for (const p of l) p.forEach((q, i) => { const n = p[(i + 1) % p.length]; a += (q[0] * n[1] - n[0] * q[1]) / 2; }); return cells.length * 1764 - a; };
     const grams = (zs, fil, P) => P.heavy[fil - 1] * zs.reduce((s, z) => s + (z.z1 - z.z0) * Object.entries(P.times.g).reduce((t, [k, v]) => t + (z[k] || 0) * v, 0), 0);
     const secs = (z, fil, P) => P.times.each[like(fil)] + Object.entries(P.times.s).reduce((t, [k, v]) => t + (z[k] || 0) * v, 0);
-    /* A plate: every layer takes as long as its lines, at least the time a layer of this filament needs to cool (P.least: measured, and its setting), but the nozzle goes slower only down to a limit (times.most). zs = the zones of each piece on it */
+    /* A plate: every layer takes as long as its lines, at least the time a layer of this filament needs to cool (P.least: measured, and its setting), but the nozzle goes slower only down to a limit (times.most). zs = the zones of each piece on it, fil = its filament, or one per piece */
     function minutes(zs, fil, P) {
-      if (!zs.length) return 0; let s = P.times.start; const cuts = [...new Set(zs.flat().flatMap(z => [z.z0, z.z1]))].sort((a, b) => a - b);
-      for (let i = 0; i + 1 < cuts.length; i++) { const mid = (cuts[i] + cuts[i + 1]) / 2; const own = zs.flat().filter(z => z.z0 < mid && z.z1 > mid).reduce((t, z) => t + secs(z, fil, P), 0); s += (cuts[i + 1] - cuts[i]) / .2 * Math.max(own, Math.min(P.least[fil - 1][0], own * (P.times.most?.[like(fil)] ?? 1e9)), Math.min(P.least[fil - 1][1], own * 2.4)); }
-      return s * P.rate[fil - 1] / 60;
+      if (!zs.length) return 0; const f = zs.map((_, i) => Array.isArray(fil) ? fil[i] : fil), all = zs.flatMap((l, i) => l.map(z => ({ ...z, f: f[i] }))), cuts = [...new Set(all.flatMap(z => [z.z0, z.z1]))].sort((a, b) => a - b); let s = P.times.start * P.rate[f[0] - 1];
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const mid = (cuts[i] + cuts[i + 1]) / 2, on = all.filter(z => z.z0 < mid && z.z1 > mid); let own = 0, rated = 0, cool = 0; for (const z of on) { const t = secs(z, z.f, P); own += t; rated += t * P.rate[z.f - 1]; }
+        for (const k of new Set(on.map(z => z.f))) cool = Math.max(cool, P.rate[k - 1] * Math.max(Math.min(P.least[k - 1][0], own * (P.times.most?.[like(k)] ?? 1e9)), Math.min(P.least[k - 1][1], own * 2.4)));
+        s += (cuts[i + 1] - cuts[i]) / .2 * Math.max(rated, cool);
+      }
+      return (s + swaps(zs, f, P).s) / 60;
+    }
+    /* How often the filament changes on a plate, and the seconds and grams that costs: one change less per layer than there are filaments in it. On a nozzle of its own (P.heads = how many the printer has) a filament only prints a little on the prime tower (swap.own);
+       on a shared one the old filament is flushed out as well, the more the further the colours are apart. Of three filaments on two nozzles Bambu Studio lets those share that flush the least */
+    function swaps(zs, fil, P) {
+      const spool = fil.map(f => P.slot[f - 1]), high = zs.map(l => Math.max(...l.map(z => z.z1))), tops = [...new Set(spool)].map(k => [k, Math.max(...high.filter((_, i) => spool[i] === k))]).sort((a, b) => b[1] - a[1]); const c = P.times.swap; let n = 0, s = 0, g = 0;
+      tops.slice(1).forEach(([k, top], i) => { const m = Math.round(top / .2); n += m; if (i + 1 < P.heads) { s += m * c.own.s; g += m * c.own.g; return; }
+        const each = tops.slice(0, i + 1).map(([q]) => (P.flush[k - 1][q - 1] + P.flush[q - 1][k - 1]) / 2), flush = P.heads > 1 ? Math.min(...each) : each.reduce((a, b) => a + b, 0) / each.length; s += m * (c.s + flush * c.w); g += m * (c.g + flush * .00126); });
+      return { n, s, g };
     }
 
     // ---------- plates
-    /* Pieces in rows on a plate, from the back; the front left corner (P.corner, X1 Carbon 18 x 28), and whatever is outside P.area, belong to the printer. Returns [[index, x, y]] around the plate's centre, or null */
-    function pack(sizes, P, gap = 6) {
-      const [x0, y0, x1, y1] = P.area, deep = y1 - y0, wide = x1 - x0, W = wide - 12, list = sizes.map(([w, h], i) => ({ w, h, i })).sort((a, b) => b.h - a.h || b.w - a.w), rows = [];
-      for (const q of list) { let r = rows.find(p => p.w + gap + q.w <= W && q.h <= p.h + .1); if (!r) rows.push(r = { w: -gap, h: q.h, items: [] }); r.items.push([q.i, r.w + gap + q.w / 2]); r.w += gap + q.w; }
-      const H = rows.reduce((s, r) => s + r.h + gap, -gap), w = Math.max(...rows.map(r => r.w)); if (w > W + 8 || H > deep - 4) return null;
-      const front = (deep - H) / 2, [cx, cy] = P.corner || [0, 0]; let up = 0; if (P.corner && (wide - w) / 2 < cx + 2 && front < cy + 2) { up = Math.min(front - 2, cy + 2 - front); if (front + up < cy + .5) return null; }          // too close to that corner: further back
-      const ox = (x0 + x1 - P.bed[0]) / 2, oy = (y0 + y1 - P.bed[1]) / 2; let y = H / 2 + up; const out = []; for (const r of rows) { for (const [i, x] of r.items) out.push([i, x - r.w / 2 + ox, y - r.h / 2 + oy]); y -= r.h + gap; }
-      return out;
+    /* A plate that is being filled: put(width, depth) finds a free place, from the back, left to right, and says whether there was one; done() = [[x, y], ...] around the plate's centre, all of it moved to the middle.
+       The front left corner (P.corner, X1 Carbon 18 x 28), and whatever is outside P.area, belong to the printer */
+    function sheet(P, gap = 6) {
+      const [x0, y0, x1, y1] = P.area, W = x1 - x0, H = y1 - y0, [cx, cy] = P.corner || [0, 0], on = [], E = .01;          // y from the back edge
+      const inside = (q, x, y, m, c) => x >= m - E && y >= m - E && x + q.w <= W - m + E && y + q.h <= H - m + E && !(cx && x < cx + c && y + q.h > H - cy - c), clear = (x, y, w, h) => on.every(q => x >= q.x + q.w + gap - E || x + w + gap <= q.x + E || y >= q.y + q.h + gap - E || y + h + gap <= q.y + E);
+      function put(w, h) {
+        for (const [m, c] of on.length ? [[3, 2]] : [[3, 2], [2, .5]]) {          // a piece of its own may come closer to the edge
+          const xs = [...new Set([m, ...on.map(q => q.x + q.w + gap)])].sort((a, b) => a - b), ys = [...new Set([m, ...on.map(q => q.y + q.h + gap)])].sort((a, b) => a - b), at = q => { for (const y of ys) for (const x of q) if (inside({ w, h }, x, y, m, c) && clear(x, y, w, h)) return { x, y, w, h, m, c }; };
+          const p = at(xs) ?? (cx && at([cx + c])); if (p) { on.push(p); return true; }
+        }
+        return false;
+      }
+      function done() {
+        const lo = k => Math.min(...on.map(q => q[k])), hi = (k, s) => Math.max(...on.map(q => q[k] + q[s])), dx = (W - lo('x') - hi('x', 'w')) / 2, dy = (H - lo('y') - hi('y', 'h')) / 2, fits = (a, b) => on.every(q => inside(q, q.x + a, q.y + b, Math.min(q.m, 2), q.c)); let to = [0, 0];
+        for (let k = 0; k <= 40; k++) { const t = 1 - k / 40; if (fits(dx, dy * t)) { to = [dx, dy * t]; break; } if (fits(dx * t, dy)) { to = [dx * t, dy]; break; } }          // too close to that corner: further back, or further right
+        const ox = (x0 + x1 - P.bed[0]) / 2 - W / 2, oy = (y0 + y1 - P.bed[1]) / 2 + H / 2; return on.map(q => [q.x + to[0] + q.w / 2 + ox, oy - q.y - to[1] - q.h / 2]);
+      }
+      return { put, done };
     }
-    /* list = pieces with {mesh, zones}. Bases together, boxes of one height together, inserts together, as long as they fit and stay under D.hours. Keys lie in the openings of the bases, two in a cell; spots = the parts of the base on this plate; keys without such a place get plates of their own. */
-    function plates(list, P) {
-      const out = [], open = [], KINDS = ['base', 'box', 'insert', 'key'], all = list.flatMap(q => Array.from({ length: q.n }, (_, i) => q.kind === 'base' ? { ...q, spot: q.spots?.[i] } : q)), size = q => [q.mesh.size[0], q.mesh.size[1]], based = all.some(q => q.kind === 'base'), keys = based ? all.filter(q => q.kind === 'key') : [];
-      const lay = l => { for (const q of l.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.mesh.size[2] - a.mesh.size[2] || b.mesh.size[1] - a.mesh.size[1])) {
-        const room = o => { if (o.no.has(q.key)) return false; const ok = (o.kind !== 'box' || Math.abs(o.high - q.mesh.size[2]) < .1) && minutes([...o.items.map(i => i.zones), q.zones], q.fil, P) <= D.hours * 60 && pack([...o.items, q].map(size), P); if (!ok) o.no.add(q.key); return ok; };          // a plate only gets fuller: what didn't fit once never will
-        const p = open.find(o => o.kind === q.kind && room(o)); if (p) p.items.push(q); else { const o = { kind: q.kind, high: q.mesh.size[2], items: [q], no: new Set() }; out.push(o); open.push(o); }
+    /* Pieces on one plate, [[index, x, y], ...] around its centre, or null when they don't fit */
+    function pack(sizes, P, gap) { const order = sizes.map((_, i) => i).sort((a, b) => sizes[b][1] - sizes[a][1] || sizes[b][0] - sizes[a][0]), t = sheet(P, gap); return order.every(i => t.put(...sizes[i])) ? t.done().map(([x, y], n) => [order[n], x, y]) : null; }
+
+    const WAYS = ['few', 'high', 'one'], KINDS = ['base', 'box', 'insert', 'key'];
+    /* May these filaments share a plate? Only with much the same temperatures */
+    const mixes = (fils, P) => { const on = fils.map(f => P.fil[f - 1]), apart = i => Math.max(...on.map(f => f.heat[i])) - Math.min(...on.map(f => f.heat[i])); return new Set(on.map(f => ({ fibre: 'petg' })[f.kind] ?? f.kind)).size < 2 && apart(0) <= 25 && apart(1) <= 15; };          // °C of the nozzle, and of the bed, which has only one temperature for all of them
+    /* list = pieces with {mesh, zones}. how: 'few' = as few plates as possible, one filament on each; 'high' = bases, boxes of one height and inserts apart, and nothing more on a plate that would take over D.hours with it; 'one' = everything on one plate, whatever its filament: null when that can't be.
+       Keys lie in the openings of the bases, two in a cell; spots = the parts of the base on a plate; keys without such a place are laid like the other pieces. tower = the place kept free for the prime tower, {at: its middle, size, from: the point Bambu Studio places it by}: measured for every printer (P.times.swap.tower: left, front, right, back of that point, for 2 and 3 filaments) */
+    function plates(list, P, how = 'few') {
+      const out = [], all = list.flatMap(q => Array.from({ length: q.n }, (_, i) => q.kind === 'base' ? { ...q, spot: q.spots?.[i] } : q)), size = q => [q.mesh.size[0], q.mesh.size[1]], based = all.some(q => q.kind === 'base'), keys = based ? all.filter(q => q.kind === 'key') : [], spool = q => P.slot[q.fil - 1], spools = new Set(all.map(spool)).size, many = spools > 1, [tl, tf, tr, tb] = P.times.swap.tower[Math.min(3, spools)] ?? [0, 0, 0, 0];
+      if (how === 'one' && many && (!P.key || !mixes(all.map(q => q.fil), P))) return null;
+      const alike = (o, q) => how === 'one' || (how === 'few' ? spool(o.items[0]) === spool(q) : o.items[0].kind === q.kind && (q.kind !== 'box' || Math.abs(o.items[0].mesh.size[2] - q.mesh.size[2]) < .1) && minutes([...o.items, q].map(i => i.zones), q.fil, P) <= D.hours * 60);
+      const lay = l => { for (const q of l.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || (how === 'high' && b.mesh.size[2] - a.mesh.size[2]) || b.mesh.size[1] - a.mesh.size[1] || b.mesh.size[0] - a.mesh.size[0])) {
+        const room = o => { if (o.no.has(q.key)) return false; const ok = alike(o, q) && o.sheet.put(...size(q)); if (!ok) o.no.add(q.key); return ok; };          // a plate only gets fuller: what didn't fit once never will
+        const p = out.find(room); if (p) p.items.push(q); else { const o = { items: [q], no: new Set(), sheet: sheet(P), tower: how === 'one' && many }; if (o.tower) o.sheet.put(tr - tl, tb - tf); if (!o.sheet.put(...size(q))) { o.sheet = sheet(P); o.sheet.put(...size(q)); o.tight = true; } out.push(o); }
       } };
-      lay(all.filter(q => q.kind !== 'key' || !based)); const places = out.reduce((s, o) => o.kind === 'base' ? s + o.items.reduce((t, i) => t + 2 * i.args[0] * i.args[1], 0) : s, 0); if (keys.length > places) lay(keys.splice(places));
-      const from = o => Math.min(...o.items.map(q => q.spot ? q.spot[1] * 1000 + q.spot[0] : 1e6)), bases = out.filter(o => o.kind === 'base').sort((p, q) => from(p) - from(q));          // plates of the base in the order of its parts: from the front, left to right
-      return [...bases, ...out.filter(o => o.kind !== 'base')].map(o => {
-        const fil = o.items[0].fil, items = pack(o.items.map(size), P).map(([i, x, y]) => [o.items[i].key, x, y]), zones = o.items.map(i => i.zones); let g = o.items.reduce((s, i) => s + grams(i.zones, fil, P), 0);
-        if (o.kind === 'base') { const spots = pack(o.items.map(size), P).flatMap(([i, x, y]) => { const [a, b] = o.items[i].args; return Array.from({ length: a * b }, (_, k) => [x + (k % a - (a - 1) / 2) * 42, y + (Math.floor(k / a) - (b - 1) / 2) * 42]); }); for (const dy of [4, -4]) for (const [x, y] of spots) { const q = keys.pop(); if (!q) break; items.push([q.key, x, y + dy]); zones.push(q.zones); g += grams(q.zones, fil, P); } }
-        return { name: `${{ base: 'Base', box: 'Box', insert: 'Inserts', key: 'Keys' }[o.kind]} - ${P.fil[fil - 1].name}`, kind: o.kind, fil, min: minutes(zones, fil, P), g, items, ...(o.kind === 'base' && { spots: o.items.map(q => q.spot).filter(Boolean) }) };
+      lay(all.filter(q => q.kind !== 'key' || !based)); const places = out.reduce((s, o) => s + o.items.reduce((t, i) => t + (i.kind === 'base' ? 2 * i.args[0] * i.args[1] : 0), 0), 0); if (keys.length > places) lay(keys.splice(places));
+      if (how === 'one' && (out.length > 1 || out[0]?.tight)) return null;
+      const from = o => Math.min(...o.items.map(q => q.spot ? q.spot[1] * 1000 + q.spot[0] : 1e6)), bases = o => o.items.filter(q => q.kind === 'base'), first = o => Math.min(...o.items.map(q => KINDS.indexOf(q.kind)));          // plates of the base in the order of its parts: from the front, left to right
+      return out.map((o, i) => [o, i]).sort(([p, i], [q, j]) => (bases(q).length > 0) - (bases(p).length > 0) || (bases(p).length ? from(p) - from(q) : first(p) - first(q)) || i - j).map(([o]) => {
+        const at = o.sheet.done(), tower = o.tower && !o.tight ? at.shift() : null, items = o.items.map((q, i) => [q.key, ...at[i]]), on = [...o.items];
+        const cells = o.items.flatMap((q, i) => q.kind !== 'base' ? [] : Array.from({ length: q.args[0] * q.args[1] }, (_, k) => [at[i][0] + (k % q.args[0] - (q.args[0] - 1) / 2) * 42, at[i][1] + (Math.floor(k / q.args[0]) - (q.args[1] - 1) / 2) * 42]));
+        for (const dy of [4, -4]) for (const [x, y] of cells) { const q = keys.pop(); if (!q) break; items.push([q.key, x, y + dy]); on.push(q); }
+        const zones = on.map(q => q.zones), fils = on.map(q => q.fil), used = [...new Set(fils)], kinds = KINDS.filter(k => on.some(q => q.kind === k)), change = swaps(zones, fils, P), names = [...new Set(used.map(f => P.fil[f - 1].name))];
+        return { name: `${kinds.map(k => ({ base: 'Base', box: 'Boxes', insert: 'Inserts', key: 'Keys' })[k]).join(', ')} - ${names.join(', ')}`, kinds, names, fil: o.items[0].fil, min: minutes(zones, fils, P), g: on.reduce((s, q) => s + grams(q.zones, q.fil, P), 0) + change.g, swaps: change.n, items, ...(tower && { tower: { at: tower, size: [tr - tl, tb - tf], from: [tower[0] - (tl + tr) / 2, tower[1] - (tf + tb) / 2] } }), ...(cells.length && { spots: bases(o).map(q => q.spot).filter(Boolean) }) };
       });
     }
-    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, pack, plates, order, pairs };
+    /* The plates of a design: as chosen; what can't be on one plate is put on as few as possible */
+    const filled = (list, P, how) => plates(list, P, how) ?? plates(list, P);
+    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, swaps, pack, plates, filled, WAYS, mixes, order, pairs };
   };
 })(typeof module === 'object' ? module.exports : window);

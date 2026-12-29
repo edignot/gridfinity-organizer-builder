@@ -37,13 +37,11 @@
       + `  <object id="${id}" type="model">\n   <mesh>\n    <vertices>\n${a.join('\n')}\n    </vertices>\n    <triangles>\n${b.join('\n')}\n    </triangles>\n   </mesh>\n  </object>\n </resources>\n</model>\n`;
   }
 
-  /* The filaments of a project: boxes, inserts, and one for the base if it is another one. slot(3) = the number of the base's */
-  const bare = ({ same, ...f }) => JSON.stringify(f), slot = (d, fil) => fil < 3 ? fil : [d.fil[0], d.fil[1], d.fil[2]].findIndex(f => bare(f) === bare(d.fil[2])) + 1, spools = d => slot(d, 3) === 3 ? d.fil : d.fil.slice(0, 2);
 
   /* The project settings: a printer with its nozzle, and two or three filaments, each with its own column in every filament setting. The same as Bambu Studio writes them. */
   function settings(D, d, P) {
     const { base, sets } = D.sets, s = sets[P.at], cfg = { ...base, ...s.cfg }, one = (v, k) => v.map(() => String(k)); for (const k of s.without) delete cfg[k];
-    const all = spools(d), n = all.length, cols = all.map(f => {
+    const all = d.fil.filter((_, i) => P.slot.indexOf(P.slot[i]) === i), n = all.length, cols = all.map(f => {
       const q = s.fil[f.k === 'own' ? D.kinds[f.kind][1] : f.k], c = { ...q.cols }, diff = new Set(q.diff.split(';').filter(Boolean));
       if (f.k === 'own') { const set = (k, v) => { if (!c[k] || String(c[k][0]) === String(v)) return; c[k] = one(c[k], v); diff.add(k); }; for (const e of ['', '_initial_layer']) { set(`nozzle_temperature${e}`, f.nozzle); for (const b of ['textured', 'hot', 'eng']) set(`${b}_plate_temp${e}`, f.bed); }
         set('nozzle_temperature_range_low', Math.min(f.nozzle, c.nozzle_temperature_range_low[0])); set('nozzle_temperature_range_high', Math.max(f.nozzle, c.nozzle_temperature_range_high[0])); }
@@ -52,7 +50,7 @@
     for (const k of Object.keys(cols[0].c)) cfg[k] = cols.flatMap(q => q.c[k]);
     const colours = all.map(f => f.c.toUpperCase()), heads = cfg.nozzle_diameter.length;
     if (heads > 1 || cfg.extruder_max_nozzle_count?.[0] > 1) Object.assign(cfg, { extruder_nozzle_stats: Array(heads).fill('Standard#1'), flush_multiplier: Array(heads).fill('1'), flush_multiplier_fast: Array(heads).fill(cfg.flush_multiplier_fast?.[0] ?? '1') });          // more than one nozzle: which ones are in the printer; Bambu Studio doesn't slice without
-    return Object.assign(cfg, { filament_self_index: cols.flatMap((q, i) => one(q.c.filament_self_index, i + 1)), filament_colour: colours, filament_map: Array(n).fill('1'), flush_volumes_matrix: Array.from({ length: heads * n * n }, (_, i) => i % (n * n) % (n + 1) ? '280' : '0'), flush_volumes_vector: Array(2 * n).fill('140'),
+    return Object.assign(cfg, { filament_self_index: cols.flatMap((q, i) => one(q.c.filament_self_index, i + 1)), filament_colour: colours, filament_map: Array(n).fill('1'), flush_volumes_matrix: Array(heads).fill(P.flush.flat().map(String)).flat(), flush_volumes_vector: Array(2 * n).fill('140'),
       different_settings_to_system: [s.diff[0], ...cols.map(q => q.diff), s.diff[1]], inherits_group: [s.group[0], ...cols.map(q => q.group), s.group[1]] });
   }
 
@@ -66,7 +64,7 @@
   async function one(D, d, printer, plates, list) {
     const used = [...new Set(plates.flatMap(p => p.items.map(i => i[0])))], P = {}, [wide, deep] = printer.bed;
     for (const [i, k] of used.entries()) { const q = list.find(x => x.key === k), id = 2 * i + 1; P[k] = { id, name: q.name, fil: q.fil, own: D.own[q.kind] || D.own[q.fil] || {}, faces: q.mesh.f.length / 3, z: num(q.mesh.size[2] / 2), ...await pressed(text(meshFile(q.mesh, id))) }; }
-    const cols = Math.ceil(Math.sqrt(plates.length)), count = {};
+    const cols = Math.ceil(Math.sqrt(plates.length)), count = {}, at = (p, i, size) => p.tower ? (size / 2 + p.tower.from[i]).toFixed(3) : '15';
     let items = '', sheets = '', mark = 100;
     plates.forEach((p, k) => {
       let own = '';
@@ -78,7 +76,7 @@
       sheets += `  <plate>\n    <metadata key="plater_id" value="${k + 1}"/>\n    <metadata key="plater_name" value="${esc(p.name)}"/>\n    <metadata key="locked" value="false"/>\n${own}  </plate>\n`;
     });
     const objects = used.map(k => { const q = P[k]; return `  <object id="${q.id + 1}" type="model">\n   <components>\n    <component p:path="/3D/Objects/object_${q.id}.model" objectid="${q.id}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n   </components>\n  </object>\n`; }).join('');
-    const about = used.map(k => { const q = P[k]; return `  <object id="${q.id + 1}">\n    <metadata key="name" value="${esc(q.name)}"/>\n    <metadata key="extruder" value="${slot(d, q.fil)}"/>\n`
+    const about = used.map(k => { const q = P[k]; return `  <object id="${q.id + 1}">\n    <metadata key="name" value="${esc(q.name)}"/>\n    <metadata key="extruder" value="${printer.slot[q.fil - 1]}"/>\n`
       + Object.entries(q.own).map(([a, b]) => `    <metadata key="${a}" value="${b}"/>\n`).join('')
       + `    <part id="${q.id}" subtype="normal_part">\n      <metadata key="name" value="${esc(q.name)}"/>\n      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n      <mesh_stat face_count="${q.faces}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n    </part>\n  </object>\n`; }).join('');
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n', rel = 'http://schemas.openxmlformats.org/package/2006/relationships', model = 'http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel';
@@ -88,7 +86,7 @@
       ['3D/3dmodel.model', text(xml + `<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p">\n <metadata name="Application">${printer.app}</metadata>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n${objects} </resources>\n <build>\n${items} </build>\n</model>`)],
       ['3D/_rels/3dmodel.model.rels', text(xml + `<Relationships xmlns="${rel}">\n${used.map((k, i) => ` <Relationship Target="/3D/Objects/object_${P[k].id}.model" Id="rel-${i + 1}" Type="${model}"/>\n`).join('')}</Relationships>`)],
       ...used.map(k => [`3D/Objects/object_${P[k].id}.model`, P[k]]),
-      ['Metadata/project_settings.config', await pressed(text(JSON.stringify(settings(D, d, printer), null, 4)))],
+      ['Metadata/project_settings.config', await pressed(text(JSON.stringify({ ...settings(D, d, printer), ...(plates.some(p => p.tower) && { wipe_tower_x: plates.map(p => at(p, 0, wide)), wipe_tower_y: plates.map(p => at(p, 1, deep)) }) }, null, 4)))],
       ['Metadata/model_settings.config', text(xml + `<config>\n${about}${sheets}</config>`)],
     ]);
   }
