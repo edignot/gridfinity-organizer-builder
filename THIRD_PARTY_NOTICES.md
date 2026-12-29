@@ -4,7 +4,7 @@
 |---|---|---|
 | [three.js](https://github.com/mrdoob/three.js) r128, the 3D view | `vendor/three.min.js` | MIT, `vendor/three-LICENSE.txt` |
 | [Manifold](https://github.com/elalish/manifold) 3.4.1, adds and subtracts solids | `vendor/manifold.mjs`, `vendor/manifold.wasm` | Apache 2.0, `vendor/manifold-LICENSE.txt` |
-| Printer, process and filament settings, written by [Bambu Studio](https://github.com/bambulab/BambuStudio) 2.9 and changed where this project needs something else; the G-code of the printers is copied unchanged from its profiles | `src/data/print-settings/` | AGPL 3.0, `src/data/print-settings/LICENSE-AGPL-3.0.txt` |
+| Printer, process and filament settings, written by [Bambu Studio](https://github.com/bambulab/BambuStudio) 2.9 and changed where this project needs something else; the G-code of the printers is copied unchanged from its profiles | `src/data/print-settings/` | AGPL 3.0, `LICENSE` |
 
 `index.html` contains all of these parts, with this page and the license texts at its end.
 

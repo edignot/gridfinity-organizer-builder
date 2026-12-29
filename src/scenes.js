@@ -4,11 +4,11 @@
                                tops: the same list for its worktop, where that is chosen by itself; top(finish) = the worktop until the user picks one
      build(key, finish, size, top)  size = {w, d, h: the organizer in mm, floor: the height it stands on} -> a group around it, the organizer's middle at x 0, y 0
      env(renderer)             what shiny surfaces mirror
-   One more surrounding = one entry in LIST and one function in ROOMS. Sizes in mm, z up, the front looks to -y. Everything is drawn here, textures too: no picture files, no brands.
+   One more surrounding = one entry in LIST and one function in ROOMS. Sizes in mm, z up, the front looks to -y. Everything is drawn here, textures too: no picture files.
    object.userData.front = y: the object is only shown while the camera is in front of it (it would stand in the way from behind). */
 (function (root) {
   root.organizerScenes = function (THREE) {
-    const OAK = ['oak', 'Smoked oak', '#5c4a3a'], ASH = ['ash', 'Black ash', '#242120'], STEEL = ['steel', 'Steel', '#a3a6a9'], DARK = ['blackened', 'Black steel', '#2c2d30'];          // calm surfaces, hardly any grain
+    const OAK = ['oak', 'Smoked oak', '#5c4a3a'], ASH = ['ash', 'Black ash', '#242120'], STEEL = ['steel', 'Steel', '#a3a6a9'], DARK = ['blackened', 'Black steel', '#2c2d30'];
     const TOPS = [OAK, ASH, STEEL, DARK], CHEST = [['red', 'Red', '#8a0a14'], DARK, STEEL, OAK, ASH];
     const top = body => body === 'oak' ? 'ash' : 'oak';                // not the wood of the drawers themselves
     const LIST = [

@@ -7,7 +7,7 @@
 Lay out boxes on a base, fill them with click-in inserts, and save a ready Bambu Studio project.<br>
 In the browser. Nothing to install.
 
-**[Get the builder](index.html)**
+**[Open the builder](https://edignot.github.io/gridfinity-organizer-builder/)**
 
 [Quick start](#quick-start) · [What you can build](#what-you-can-build) · [Printers and filaments](#printers-and-filaments) · [Status](#status) · [Development](#development) · [License](#license)
 
@@ -26,7 +26,7 @@ In the browser. Nothing to install.
 
 You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download/studio) 2.9 or newer or another slicer, and a 3D printer.
 
-1. **Get the builder:** open [`index.html`](index.html), press the download button (*Download raw file*), and open the saved file in Chrome. It also works offline.
+1. **[Open the builder](https://edignot.github.io/gridfinity-organizer-builder/)** in Chrome. To use it offline, download [`index.html`](index.html) and open that file.
 2. **Choose your printer**, its nozzle and the filament, on the left. It starts with PETG.
 3. **Press Start empty** to clear the example. Drag over free cells to make a box, and choose its height on the right.
 4. **Click a space in the box** and choose what goes in, for example a grid or lanes. For pliers and other long tools, click a wall first to take it out.
@@ -154,4 +154,4 @@ Run both commands after a change and commit `index.html` with it; the tests fail
 
 ## License
 
-No license has been chosen yet: all rights to this project's own code are reserved for now. The parts of others keep their own licenses, listed in [third-party notices](THIRD_PARTY_NOTICES.md).
+[GNU AGPL v3](LICENSE). You may use, change and share the builder. If you share a changed version or put it online, its source code has to be available under the same license. The parts of others keep their own licenses, listed in [third-party notices](THIRD_PARTY_NOTICES.md).

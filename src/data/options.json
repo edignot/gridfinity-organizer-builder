@@ -1,5 +1,6 @@
 {
  "name": "gridfinity-organizer",
+ "source": "https://github.com/edignot/gridfinity-organizer-builder",
  "printers": {
   "x1c": {
    "name": "X1 Carbon",

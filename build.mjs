@@ -21,7 +21,7 @@ export function page() {
     const at = html.split(`/*${mark}*/`); if (at.length !== 2) throw Error(`src/page.html: ${mark} has to be there once`); html = at.join(text.replaceAll('</script', '<\\/script'));
   }
   /* index.html is handed on by itself, so the notices and licences go with it */
-  const texts = ['THIRD_PARTY_NOTICES.md', 'vendor/three-LICENSE.txt', 'vendor/manifold-LICENSE.txt', 'src/data/print-settings/LICENSE-AGPL-3.0.txt'].map(f => `===== ${f} =====\n\n${read(f).trim()}\n`).join('\n\n');
+  const texts = ['THIRD_PARTY_NOTICES.md', 'vendor/three-LICENSE.txt', 'vendor/manifold-LICENSE.txt', 'LICENSE'].map(f => `===== ${f} =====\n\n${read(f).trim()}\n`).join('\n\n');
   const end = html.lastIndexOf('</body>'); if (end < 0) throw Error('src/page.html: </body> is missing'); return `${html.slice(0, end)}<script type="text/plain" id="licenses">\n${texts}</script>\n${html.slice(end)}`;
 }
 
