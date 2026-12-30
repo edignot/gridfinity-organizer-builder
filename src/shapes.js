@@ -244,15 +244,19 @@
       return { walls, ends, slots: n1 * m1, lanes: m2, size: [Math.min(...a.size, ...b.size, b.narrow ?? 99)], across, middle: mid, halves: [a, b], wide: [mid - t0 / 2 - lo, hi - mid - t0 / 2] };
     }
     const carriers = (walls, q) => walls.filter(w => w.run === q.run && (q.s < 0 ? w.from < q.line + 6 : w.to > q.line - 6) && w.at - w.t / 2 >= q.from && w.at + w.t / 2 <= q.to);
-    /* The click bumps of one side: at every cell the ends of the walls nearest its middle; else the walls nearest the middle of the side */
+    /* The click bumps of one side, [{at, w: width, t: what carries it}]: at every cell the ends of the walls nearest its middle, else the walls that end anywhere in it, else, where the insert is closed, one on the closed end itself.
+       A wall is stiff, a closed end gives way: so there only where no wall end with a bump is near (0.6 of a cell). Until 2026-12-30 a cell whose walls end more than 17 mm from its middle got none, and one bump anywhere on a side left the rest of its closed end without */
     function bumpsAt(L, q, kind) {
       const all = carriers(L.walls, q), pick = (mid, reach, both) => {
         const near = all.filter(w => Math.abs(w.at - mid) <= reach).sort((a, b) => Math.abs(a.at - mid) - Math.abs(b.at - mid)), one = near[0]; if (!one) return [];
         return both ? near.slice(0, 2) : Math.abs(one.at - mid) < 3 ? [one] : [one, ...near.filter(w => (w.at - mid) * (one.at - mid) < 0).slice(0, 1)];
       };
-      if (kind === 'half' && q.run === L.across) return K.bump_on_slot_side ? q.mids.flatMap(m => pick(m, g / 2 - R, false).slice(0, 1)) : [];
-      const found = q.mids.flatMap(m => pick(m, g / 2 - R, kind === 'half'));
-      return found.length ? [...new Set(found)] : pick((q.from + q.to) / 2, 1e9, false);
+      const slot = kind === 'half' && q.run === L.across, every = K.bump_in_every_cell, ends = L.ends, shut = ends && (ends.all || q.run !== L.across), closed = m => shut && (ends.all || !every || (m > (ends.from ?? -1e9) + 2 && m < (ends.to ?? 1e9) - 2));
+      const inside = m => { const own = all.map(w => [Math.abs(w.at - m), w]).filter(([d]) => d <= g / 2 + .5).sort((a, b) => a[0] - b[0]); return own.filter(([d]) => d < own[0][0] + 2).map(([, w]) => w); };          // two at the same distance: both, so both halves of a side stay alike
+      let found = slot && !K.bump_on_slot_side ? [] : q.mids.flatMap(m => { const l = slot ? pick(m, g / 2 - R, false).slice(0, 1) : pick(m, g / 2 - R, kind === 'half'); return l.length || !every ? l : inside(m); });
+      if (!found.length && !slot) found = pick((q.from + q.to) / 2, 1e9, false); found = [...new Set(found)];
+      const bare = q.mids.filter(m => closed(m) && (every ? !found.some(w => Math.abs(w.at - m) <= .6 * g) : !found.length));
+      return [...found.map(w => ({ at: w.at, w: Math.max(K.bump_width, w.t), t: w.t })), ...bare.map(m => ({ at: m, w: 2, t: 2 }))];
     }
 
     function saddleAt(cells, spec) {                                  // the pliers spread over at least two cells; one ridge for every two
@@ -325,10 +329,7 @@
         if (cuts.length) parts.push(parts.pop().subtract(Manifold.union(cuts)));
       }
       const kind = C.slots[spec.type].kind;
-      for (const q of sides(cells)) {
-        const at = bumpsAt(L, q, kind); for (const w of at) bump(q.run, q.line, w.at, q.s, Math.max(K.bump_width, w.t), w.t);
-        if (!at.length && L.ends && (L.ends.all || q.run !== L.across)) for (const m of q.mids) bump(q.run, q.line, m, q.s, 2);      // no wall ends here: on the closed end itself
-      }
+      for (const q of sides(cells)) for (const u of bumpsAt(L, q, kind)) bump(q.run, q.line, u.at, q.s, u.w, u.t);
       return Manifold.union(parts);
     }
 

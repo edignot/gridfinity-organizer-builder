@@ -153,6 +153,7 @@
   "bump_ramp_in": 1.2,
   "bump_width": 2.0,
   "bump_on_slot_side": true,
+  "bump_in_every_cell": true,
   "bump_out": 0.5,
   "bump_ramp_out": 0.6,
   "note": "The bumps of an insert snap into a groove of the box. More than 0.60 would jam: groove to groove is 39.9"
