@@ -41,7 +41,7 @@ You need a computer with Chrome, [Bambu Studio](https://bambulab.com/en/download
 <tr>
 <td width="50%" valign="top">
 <img src="docs/images/desk.webp" alt="Black boxes with red inserts on a desk with a monitor"><br>
-<b>Boxes of any shape.</b> Three heights, 35, 70 and 105 mm. Walls inside the box can be taken out one by one.
+<b>Boxes of any shape.</b> Three heights, 35, 70 and 105 mm. Walls inside the box come out all at once, several in one go, or one by one.
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/drawer.webp" alt="The same boxes in the open drawer of a red tool chest"><br>

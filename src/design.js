@@ -27,16 +27,20 @@
     const roomOf = (box, c) => rooms(box).find(r => has(r.cells, c));
     /* Every cell knows what goes into its space: so it stays when the space is cut */
     const spread = box => ({ ...box, fill: Object.fromEntries(rooms(box).flatMap(r => r.spec ? r.cells.map(c => [id(c), r.spec]) : [])) });
+    /* The same before walls come out; a cell without an insert is marked with null, so it is empty again when they are back */
+    const marked = box => ({ ...(rooms(box).some(r => r.spec) && Object.fromEntries(box.cells.map(c => [id(c), null]))), ...spread(box).fill, ...box.fill });
     /* Take the wall between a and b out, or put it back; then every cell gets back what it had, if nothing else was chosen meanwhile. Back: the whole straight wall through this space; if the space still hangs together, all its walls. */
     function flip(box, a, b) {
       const open = new Set(box.open), k = wall(a, b), one = roomOf(box, a);
-      if (!has(one.cells, b)) { open.add(k); return { ...box, open: [...open] }; }
+      if (!has(one.cells, b)) { open.add(k); return { ...box, fill: marked(box), open: [...open] }; }
       box = { ...box, fill: { ...spread(box).fill, ...box.fill } }; const ax = a[0] === b[0] ? 1 : 0, at = Math.min(a[ax], b[ax]), in_ = pairs(one.cells);
       for (const [p, q] of in_) if (p[ax] === at && q[ax] === at + 1) open.delete(wall(p, q));
       if (has(group(one.cells, (p, q) => open.has(wall(p, q))).find(r => has(r, a)), b)) for (const [p, q] of in_) open.delete(wall(p, q));
       return { ...box, open: [...open] };
     }
-    const allWalls = (box, on) => ({ ...box, fill: on ? { ...spread(box).fill, ...box.fill } : spread(box).fill, open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
+    /* Several walls one after the other, [[a, b], ...]: out = taken out, else put back; what is so already stays */
+    const sweep = (box, list, out) => list.reduce((b, [p, q]) => has(roomOf(b, p).cells, q) === out ? b : flip(b, p, q), box);
+    const allWalls = (box, on) => ({ ...box, fill: on ? { ...spread(box).fill, ...box.fill } : marked(box), open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
     const walls = box => { const at = new Map(rooms(box).flatMap((r, i) => r.cells.map(c => [id(c), i]))); return pairs(box.cells).map(([a, b]) => ({ a, b, open: at.get(id(a)) === at.get(id(b)) })); };
     function grow(box, c) {                                         // a box without walls inside stays without
       const p = walls(box), bare = p.length && p.every(q => q.open), cells = [...box.cells, c];
@@ -146,7 +150,7 @@
       for (const b of Array.isArray(d?.boxes) ? d.boxes : []) {
         const cells = (Array.isArray(b?.cells) ? b.cells : []).filter(c => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1])).map(c => [c[0], c[1]]); if (!cells.length || new Set(cells.map(id)).size !== cells.length || !oneSpace(cells)) continue;
         const ok = new Set(pairs(cells).map(([p, q]) => wall(p, q))), fill = {};
-        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }), ...(firmed(s.firm) && { firm: firmed(s.firm) }) }; }
+        for (const c of cells) { const s = b.fill?.[id(c)]; if (s === null) fill[id(c)] = null; else if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }), ...(firmed(s.firm) && { firm: firmed(s.firm) }) }; }
         const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }, own = made(b.own); if (Object.keys(own).length) box.own = own; for (const r of rooms(box)) for (const c of r.cells) { const s = fill[id(c)]; if (s && s.whole === undefined) s.whole = r.cells.length === 1 || !['grid', 'lanes'].includes(D.types.find(t => t.key === s.type).kind); }          // a design from before there was a choice: counted per cell, as it was printed
         if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
       }
@@ -468,6 +472,6 @@
     }
     /* The plates of a design: as chosen; what can't be on one plate is put on as few as possible */
     const filled = (list, P, how) => plates(list, P, how) ?? plates(list, P);
-    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
+    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, sweep, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
   };
 })(typeof module === 'object' ? module.exports : window);

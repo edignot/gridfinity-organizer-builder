@@ -151,7 +151,16 @@ details.sub>.rows{padding:4px 12px 13px}
 .wall line{stroke:#a6a6a6;stroke-linecap:round}
 .wall.open line{stroke:#8f8f8f;stroke-linecap:butt}
 .wall:hover line,.wall:focus-visible line{stroke:#ef3b46}
-.wall.open:hover line,.wall.open:focus-visible line{stroke:#fff;stroke-dasharray:none}
+.wall.open:hover line,.wall.open:focus-visible line{stroke:#fff}
+/* pointing at one of the two buttons under the plan shows which walls it means */
+.plan svg.out .wall:not(.open) line{stroke:#ef3b46}
+.plan svg.in .wall.open line{stroke:#fff;stroke-dasharray:none}
+.inner{display:flex;gap:8px;align-items:center;margin-top:10px}
+.inner>span{flex:1;min-width:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inner .small{display:flex;align-items:center;gap:7px;color:var(--text);white-space:nowrap}
+.inner .small:disabled{color:#5c5c5c}
+.inner .small:hover:not(:disabled){background:var(--surface2)}
+.inner svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
 .free{cursor:cell}
 .free path{stroke:none}
 .free:hover rect{stroke:#8a8a8a;fill:#262626}
@@ -288,7 +297,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
   <header><h1>Organizer builder</h1><p>Lay out boxes on a base, fill them, get the print file.<a id="source" hidden>Source code</a></p><span id="saved"></span><div class="seg" id="unit" role="group" aria-label="Unit of all sizes"></div><button class="small" id="undo">Undo</button><button class="small" id="redo">Redo</button><button class="small" id="clear">Start empty</button></header>
   <aside class="left">
     <section><h2><span>From above</span><div class="zoom" id="zoom" hidden><button class="small" id="zoomout" aria-label="Plan smaller" title="Smaller">−</button><button class="small" id="zoomin" aria-label="Plan larger" title="Larger">+</button></div><div class="seg" id="mode" role="group" aria-label="What to change on the plan"></div></h2>
-      <div class="plan" id="planbox"><div class="pane" id="pane"><svg id="plan" role="group" aria-label="Base with boxes"></svg></div><div class="sizes"><div class="step" id="widestep"></div><div class="step" id="deepstep"></div><span id="basesize"></span></div></div>
+      <div class="plan" id="planbox"><div class="pane" id="pane"><svg id="plan" role="group" aria-label="Base with boxes"></svg></div><div class="sizes"><div class="step" id="widestep"></div><div class="step" id="deepstep"></div><span id="basesize"></span></div><div class="inner" id="inner" role="group" aria-label="Walls inside the chosen box"><span id="innerof"></span><button class="small" id="wallsout"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2"/></svg>Remove all walls</button><button class="small" id="wallsin"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2"/><path d="M8 1.5v13M1.5 8h13"/></svg>Put all back</button></div></div>
       <p class="hintline" role="status"><span id="hint"></span><button class="small" id="hintundo" hidden>Undo</button><button class="small" id="auto" title="The builder cuts the base itself: as few and as equal parts as possible" hidden>Automatic</button></p>
     </section>
     <div class="sets" id="sets">
@@ -752,16 +761,20 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
     const roomOf = (box, c) => rooms(box).find(r => has(r.cells, c));
     /* Every cell knows what goes into its space: so it stays when the space is cut */
     const spread = box => ({ ...box, fill: Object.fromEntries(rooms(box).flatMap(r => r.spec ? r.cells.map(c => [id(c), r.spec]) : [])) });
+    /* The same before walls come out; a cell without an insert is marked with null, so it is empty again when they are back */
+    const marked = box => ({ ...(rooms(box).some(r => r.spec) && Object.fromEntries(box.cells.map(c => [id(c), null]))), ...spread(box).fill, ...box.fill });
     /* Take the wall between a and b out, or put it back; then every cell gets back what it had, if nothing else was chosen meanwhile. Back: the whole straight wall through this space; if the space still hangs together, all its walls. */
     function flip(box, a, b) {
       const open = new Set(box.open), k = wall(a, b), one = roomOf(box, a);
-      if (!has(one.cells, b)) { open.add(k); return { ...box, open: [...open] }; }
+      if (!has(one.cells, b)) { open.add(k); return { ...box, fill: marked(box), open: [...open] }; }
       box = { ...box, fill: { ...spread(box).fill, ...box.fill } }; const ax = a[0] === b[0] ? 1 : 0, at = Math.min(a[ax], b[ax]), in_ = pairs(one.cells);
       for (const [p, q] of in_) if (p[ax] === at && q[ax] === at + 1) open.delete(wall(p, q));
       if (has(group(one.cells, (p, q) => open.has(wall(p, q))).find(r => has(r, a)), b)) for (const [p, q] of in_) open.delete(wall(p, q));
       return { ...box, open: [...open] };
     }
-    const allWalls = (box, on) => ({ ...box, fill: on ? { ...spread(box).fill, ...box.fill } : spread(box).fill, open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
+    /* Several walls one after the other, [[a, b], ...]: out = taken out, else put back; what is so already stays */
+    const sweep = (box, list, out) => list.reduce((b, [p, q]) => has(roomOf(b, p).cells, q) === out ? b : flip(b, p, q), box);
+    const allWalls = (box, on) => ({ ...box, fill: on ? { ...spread(box).fill, ...box.fill } : marked(box), open: on ? [] : pairs(box.cells).map(([a, b]) => wall(a, b)) });
     const walls = box => { const at = new Map(rooms(box).flatMap((r, i) => r.cells.map(c => [id(c), i]))); return pairs(box.cells).map(([a, b]) => ({ a, b, open: at.get(id(a)) === at.get(id(b)) })); };
     function grow(box, c) {                                         // a box without walls inside stays without
       const p = walls(box), bare = p.length && p.every(q => q.open), cells = [...box.cells, c];
@@ -871,7 +884,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
       for (const b of Array.isArray(d?.boxes) ? d.boxes : []) {
         const cells = (Array.isArray(b?.cells) ? b.cells : []).filter(c => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1])).map(c => [c[0], c[1]]); if (!cells.length || new Set(cells.map(id)).size !== cells.length || !oneSpace(cells)) continue;
         const ok = new Set(pairs(cells).map(([p, q]) => wall(p, q))), fill = {};
-        for (const c of cells) { const s = b.fill?.[id(c)]; if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }), ...(firmed(s.firm) && { firm: firmed(s.firm) }) }; }
+        for (const c of cells) { const s = b.fill?.[id(c)]; if (s === null) fill[id(c)] = null; else if (s && D.types.some(t => t.key === s.type)) fill[id(c)] = { type: s.type, up: [0, 5, 10].includes(s.up) ? s.up : 0, turn: !!s.turn, cols: Math.min(12, Math.max(1, int(s.cols) || 2)), rows: Math.min(12, Math.max(1, int(s.rows) || 2)), pliers: [100, 130, 160].includes(s.pliers) ? s.pliers : 130, grooves: Math.min(40, Math.max(0, int(s.grooves))), ...halfOf(s), ...(typeof s.whole === 'boolean' && { whole: s.whole }), ...(firmed(s.firm) && { firm: firmed(s.firm) }) }; }
         const box = { cells, units: [5, 10, 15].includes(b.units) ? b.units : 15, open: (Array.isArray(b.open) ? b.open : []).filter(k => ok.has(k)), fill }, own = made(b.own); if (Object.keys(own).length) box.own = own; for (const r of rooms(box)) for (const c of r.cells) { const s = fill[id(c)]; if (s && s.whole === undefined) s.whole = r.cells.length === 1 || !['grid', 'lanes'].includes(D.types.find(t => t.key === s.type).kind); }          // a design from before there was a choice: counted per cell, as it was printed
         if (cells.every(c => within(out, c) && !seen.has(id(c)))) { cells.forEach(c => seen.add(id(c))); out.boxes.push(box); }
       }
@@ -1193,7 +1206,7 @@ dialog code{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--text
     }
     /* The plates of a design: as chosen; what can't be on one plate is put on as few as possible */
     const filled = (list, P, how) => plates(list, P, how) ?? plates(list, P);
-    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
+    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, sweep, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
   };
 })(typeof module === 'object' ? module.exports : window);
 </script>
@@ -1634,17 +1647,17 @@ function inside(cells, spec, colour) {                              // an insert
   return `<clipPath id="${id}"><path d="${path(G.outline(cells, G.BODY))}"/></clipPath><g clip-path="url(#${id})" fill="${colour}">${q}</g>`;
 }
 /* Everything that can be added can be taken away in the same place:
-   box: click or drag over free cells <-> x on its corner, drag it off the base, Delete · side of a box: pull out <-> push in · one cell: + <-> - on the chosen cell · wall: a click <-> a click · base: pull a side or a corner, or + <-> push it, or - */
+   box: click or drag over free cells <-> x on its corner, drag it off the base, Delete · side of a box: pull out <-> push in · one cell: + <-> - on the chosen cell · wall: a click, or drag over several <-> the same; all of them: the two buttons under the plan · base: pull a side or a corner, or + <-> push it, or - */
 const ROOM = 380, TOP = 18, SIDE = 17; let HIGH = 304;                   // the plan in screen pixels, with room for the grips of the base all around
 let mode = 'boxes', spot1 = [0, 0], peek = null;                     // the plan changes the boxes, or the parts of the base; the part last touched (one of its cells); a design only shown while a slider is pulled
 let reveal = () => { }, seen3 = '', px = 1, unit = 1, zoom = 1, drag = null, plateOf = new Map();    // px = mm per screen pixel, unit = pixels per cell; which plate a part of the base is printed on: 'column,row' of its first cell -> number
 const HINT = {
   free: 'New box: click for one cell, drag for more.', cell: 'Drag the box to move it, onto another to change places, or off the base to remove it.', grip: 'Pull or push this side to make the box larger or smaller. A click adds one row.', edge: 'Pull or push this corner to change both sides of the box.', middle: 'Pull this wall: one half gets larger, the other smaller.',
-  wall: 'Click to take this wall out: two spaces become one.', open: 'Click to put this wall back.', add: 'Add this cell to the box.', less: 'Take this cell away from the box.', kill: 'Remove this box.', base: 'Pull or push any side or corner to change the size of the base.',
+  wall: '<b>Click</b> to take this wall out, <b>drag</b> over several to take them all out.', open: '<b>Click</b> to put this wall back, <b>drag</b> over several to put them all back.', add: 'Add this cell to the box.', less: 'Take this cell away from the box.', kill: 'Remove this box.', base: 'Pull or push any side or corner to change the size of the base.',
   seam: 'One printed part ends here, the next begins. Drag the line to move it.', cutline: 'Drag this line to move it, click it to remove it.', cutcell: 'Drag over cells: they become one part.' };
 function hint(over) {                                                // one line under the plan: what is under the mouse, what happened, or what can be done
   const cutting = mode === 'base', idle = cutting ? d.base[0] * d.base[1] === 1 ? 'One cell: nothing to cut.' : L.parts(d).n > 1 ? '<b>Drag over cells</b> to draw a part. <b>Drag</b> a red line to move it, <b>click</b> it to remove it.' : 'One part. <b>Drag over cells</b> to cut it.' : null;
-  const text = drag ? drag.say : peek ? peek.say : said ?? (over ? HINT[over] : idle ?? (d.boxes.length ? '<b>Move</b> a box by dragging it, <b>remove</b> it with × or by dragging it off the base. Pull a white bar or corner for its <b>size</b>.' : 'Click a free cell, or drag over several, to make a box.'));
+  const text = drag ? drag.say : peek ? peek.say : (undoable || !['less', 'add', 'kill'].includes(over) ? said : null) ?? (over ? HINT[over] : idle ?? (d.boxes.length ? '<b>Move</b> a box by dragging it, <b>remove</b> it with × or by dragging it off the base. Pull a white bar or corner for its <b>size</b>.' : 'Click a free cell, or drag over several, to make a box.'));
   $('#hint').innerHTML = text || ''; $('#hintundo').hidden = !(said && undoable && !drag); $('#auto').hidden = !cutting || !d.split || !$('#hintundo').hidden;
 }
 const round = () => Math.min(8.5, Math.max(5.5, unit * .17));          // the round buttons, in screen pixels
@@ -1662,6 +1675,7 @@ function most(D0, part, rect, back) {
   return [`<rect x="${X}" y="${Y}" width="${wide}" height="${h * CELL + 2 * o}" rx="${4 * px}" fill="none" stroke="#1a1a1a" stroke-width="${5 * px}"/><rect x="${X}" y="${Y}" width="${wide}" height="${high}" rx="${4 * px}" fill="none" stroke="#fff" stroke-width="${2 * px}" stroke-dasharray="${6 * px} ${4 * px}"/>`, free ? `<g class="tag"><rect x="${free[0]}" y="${free[1]}" width="${W}" height="${H}" rx="${4 * px}" fill="#b3141f"/><text x="${free[0] + W / 2}" y="${free[1] + H / 2}" font-size="${12.5 * px}">${t}</text></g>` : ''];
 }
 function drawPlan() {
+  const calm = !drag || drag.kind === 'walls';                         // while walls are swept everything else stays where it is
   const D0 = drag?.next ?? peek?.next ?? d, S0 = drag?.sel ?? sel, [nx, ny] = D0.base, W = nx * CELL, H = ny * CELL, s = $('#plan'), had = s.contains(document.activeElement) ? document.activeElement.dataset.k : null; count = 0;
   HIGH = Math.min(304, Math.max(230, innerHeight - 624)); const whole = Math.min((ROOM - 2 * SIDE) / nx, HIGH / ny, 80); if (whole >= 34) zoom = 1; else zoom = Math.max(1, Math.min(zoom, 48 / whole));
   unit = Math.min(whole * zoom, drag?.kind === 'base' ? drag.unit : 80); px = CELL / unit;          // while the base is pulled its cells keep their size
@@ -1688,7 +1702,7 @@ function drawPlan() {
   const frames = () => { const k = unit < 14 ? .6 : 1, o = 1.9 * k * px, c = reddish(FOOT()) ? '#fff' : '#ef3b46'; return `<g class="frames" pointer-events="none" fill="none">${part.list.map(([x, y, n, m]) => `<rect x="${x * CELL - 21 + o}" y="${-(y + m) * CELL + 21 + o}" width="${n * CELL - 2 * o}" height="${m * CELL - 2 * o}" rx="${3 * k * px}" stroke="${c}" stroke-width="${2 * k * px}"/>`).join('')}</g>`; };
   if (!cutting && many) q += `<g class="many" data-many="free" data-hint="free"><path d="${squares(all(nx, ny).filter(c => L.free(D0, c)))}" fill="#1c1c1c"/><rect x="-21" y="${21 - H}" width="${W}" height="${H}" style="fill:transparent"/><rect class="over" width="42" height="42" fill="rgba(255,255,255,.22)" visibility="hidden"/></g>`;
   if (!cutting && !many) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (L.free(D0, [i, j])) { const x = i * CELL, y = -j * CELL, a = 5 * px; q += `<g class="free" data-free="${i},${j}" data-hint="free" data-k="cell:${i},${j}" tabindex="0" role="button" aria-label="Free cell, column ${i + 1}, row ${j + 1} from the front: make a box"><rect x="${x - 18.4}" y="${y - 18.4}" width="36.8" height="36.8" rx="3" fill="#1c1c1c" stroke="#3c3c3c" stroke-width="${px}"/><path d="M${x - a} ${y}h${2 * a}M${x} ${y - a}v${2 * a}" stroke-width="${1.6 * px}"/></g>`; }
-  if (part && !cutting && (!drag || drag.kind === 'seam')) q += part.seams.map(seam).join('');
+  if (part && !cutting && (calm || drag.kind === 'seam')) q += part.seams.map(seam).join('');
   if (!cutting) D0.boxes.forEach((b, n) => {
     const on = n === S0.box, spaces = L.rooms(b), here = on ? spaces.find(r => L.has(r.cells, S0.cell)) : null, big = L.tooBig(D0, b.cells);
     q += `<g class="body" data-box="${n}" data-hint="cell"><path d="${path(G.outline(b.cells, .25))}" fill="${BOX()}" stroke="${big ? '#ef3b46' : on ? '#fff' : '#6d6d6d'}" stroke-width="${(on || big ? 2 : 1.2) * px}" ${big ? `stroke-dasharray="${5 * px} ${4 * px}"` : ''}/>`;
@@ -1702,17 +1716,17 @@ function drawPlan() {
     const X = (x + (n - 1) / 2) * CELL, Y = -(y + (m - 1) / 2) * CELL, u = (Math.max(...l.map(t => t.length)) * 7.2 + 12) * px, v = (l.length * 16 + 5) * px;
     labels.push(up ? [X - v / 2, Y - u / 2, v, u] : [X - u / 2, Y - v / 2, u, v]); texts += `<g class="tag" pointer-events="none" ${up ? `transform="rotate(-90 ${X} ${Y})"` : ''}><rect x="${X - u / 2}" y="${Y - v / 2}" width="${u}" height="${v}" rx="${6 * px}" fill="rgba(20,20,20,.88)"/>${l.map((t, i) => `<text x="${X}" y="${Y + (i - (l.length - 1) / 2) * 16 * px}" font-size="${13 * px}" ${i ? 'style="fill:#c9c9c9;font-weight:400"' : ''}>${t}</text>`).join('')}</g>`;
   }
-  if (!cutting && part && part.n > 1 && (!drag || ['base', 'seam'].includes(drag.kind))) for (const [x, y, n, m] of part.list) {          // among the boxes a small label in a corner of the part, where no box stands
-    const no = drag ? null : plateOf.get(`${x},${y}`), size = `${n} × ${m}`, w = n * unit, long = q => q.length * 5.9 + 9, t = [no && `Plate ${no}: ${size}`, size].find(q => q && long(q) <= w - 8); if (!t || unit < 14) continue; const u = long(t) * px, v = 16 * px, o = 4 * px, takes = Math.ceil(u / CELL);
+  if (!cutting && part && part.n > 1 && (calm || ['base', 'seam'].includes(drag.kind))) for (const [x, y, n, m] of part.list) {          // among the boxes a small label in a corner of the part, where no box stands
+    const no = calm ? plateOf.get(`${x},${y}`) : null, size = `${n} × ${m}`, w = n * unit, long = q => q.length * 5.9 + 9, t = [no && `Plate ${no}: ${size}`, size].find(q => q && long(q) <= w - 8); if (!t || unit < 14) continue; const u = long(t) * px, v = 16 * px, o = 4 * px, takes = Math.ceil(u / CELL);
     const free = [[0, 1], [1, 1], [0, 0], [1, 0]].find(([a, b]) => Array.from({ length: takes }, (_, i) => [a ? x + n - 1 - i : x + i, b ? y + m - 1 : y]).every(c => L.free(D0, c))); if (!free) continue;
     const X = free[0] ? (x + n) * CELL - 21 - o - u : x * CELL - 21 + o, Y = free[1] ? -(y + m) * CELL + 21 + o : -y * CELL + 21 - o - v; texts += `<g class="tag" pointer-events="none"><rect x="${X}" y="${Y}" width="${u}" height="${v}" rx="${4 * px}" fill="#b3141f"/><text x="${X + u / 2}" y="${Y + v / 2}" font-size="${11.5 * px}">${t}</text></g>`;
   }
   const limit = part && ['seam', 'part'].includes(drag?.kind); if (limit) q += `<g id="most" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[0]}</g>`;
   if (part && part.n > 1) q += part.seams.map(e => cutLine(e)[0]).join('') + frames(); if (cutting) q += part.seams.map(seam).join(''); q += texts;
   const here = b => { const r = L.roomOf(b, S0.cell); if (r?.spec?.type !== 'half-and-half') return null; const Y = laid(r.cells, r.spec, b.units), [u, v] = G.range(r.cells, 1 - Y.across), m = (u + v) / 2 * CELL; return Y.across ? { x: m, y: Y.middle, a: 1 } : { x: Y.middle, y: m, a: 0 }; };          // where the wall between two halves lies
-  if (b0 && (!drag || ['side', 'middle'].includes(drag.kind))) {
+  if (b0 && (calm || ['side', 'middle'].includes(drag.kind))) {
     const b = b0, sides = L.edges(b), near = unit < 26;                  // cells too small for the round buttons: only × and the bars, the rest after zooming in
-    if (!drag && !near) for (const w of L.walls(b)) {
+    if (calm && !near) for (const w of L.walls(b)) {
       const up = w.a[1] !== w.b[1], x = (w.a[0] + w.b[0]) / 2 * CELL, y = (w.a[1] + w.b[1]) / 2 * CELL, l = 16, k = `${L.id(w.a)}|${L.id(w.b)}`;
       q += `<g class="wall ${w.open ? 'open' : ''}" data-wall="${k}" data-hint="${w.open ? 'open' : 'wall'}" data-k="wall:${k}" tabindex="0" role="button" aria-label="${w.open ? 'Put the wall back' : 'Take the wall out'}"><line x1="${up ? x - l : x}" x2="${up ? x + l : x}" y1="${up ? -y : -y - l}" y2="${up ? -y : -y + l}" stroke-width="${(w.open ? 1.5 : 2.4) * px}" ${w.open ? `stroke-dasharray="${3 * px} ${5 * px}"` : ''}/>`
         + `<rect class="hit" x="${up ? x - l : x - 6.5 * px}" y="${up ? -y - 6.5 * px : -y - l}" width="${up ? 2 * l : 13 * px}" height="${up ? 13 * px : 2 * l}"/></g>`;
@@ -1720,19 +1734,19 @@ function drawPlan() {
     sides.forEach((e, i) => { const m = (e.from + e.to) / 2 * CELL, at = (e.at + e.s / 2) * CELL, now = drag?.kind === 'side'; if (now ? !drag.edges.some(q => q.a === e.a && q.s === e.s) : !L.pull(D0, S0.box, e, 1).done && !L.pull(D0, S0.box, e, -1).done) return; if (near && (e.to - e.from + 1) * unit < 24) return;
       q += grip(e.a ? m : at, e.a ? at : m, e.a, `data-side="${i}" data-hint="grip" data-k="side:${e.a},${e.s},${e.from}"`, `${e.a ? (e.s > 0 ? 'Back' : 'Front') : e.s > 0 ? 'Right' : 'Left'} side of the box`); });
     const roomy = unit >= 40, two = [0, 1].map(a => [-1, 1].map(s => sides.findIndex(e => e.a === a && e.s === s)));          // the corners of a straight box: small squares, one where × does not lie
-    if (!near && G.isRect(b.cells) && (!drag || drag.edges?.length > 1)) for (const [i, sx] of [-1, 1].entries()) for (const [j, sy] of [-1, 1].entries()) {
+    if (!near && G.isRect(b.cells) && (calm || drag.edges?.length > 1)) for (const [i, sx] of [-1, 1].entries()) for (const [j, sy] of [-1, 1].entries()) {
       const [e, f] = [two[0][i], two[1][j]], now = drag?.edges; if ((sx > 0 && sy > 0 && !roomy) || (now ? now[0].s !== sx || now[1].s !== sy : ![e, f].some(k => L.pull(D0, S0.box, sides[k], 1).done || L.pull(D0, S0.box, sides[k], -1).done))) continue;
       q += handle((sides[e].at + sx / 2) * CELL, (sides[f].at + sy / 2) * CELL, sx, sy, `data-side="${e} ${f}" data-hint="edge" data-k="corner:${sx},${sy}"`, `${sy > 0 ? 'Back' : 'Front'} ${sx > 0 ? 'right' : 'left'} corner of the box`);
     }
-    const half = here(b); if (half && !near && (!drag || drag.kind === 'middle')) { const { x, y, a } = half; q += grip(x, y, a, 'data-middle="1" data-hint="middle" data-k="middle"', 'The wall between the two halves'); }
-    if (!drag) {
+    const half = here(b); if (half && !near && (calm || drag.kind === 'middle')) { const { x, y, a } = half; q += grip(x, y, a, 'data-middle="1" data-hint="middle" data-k="middle"', 'The wall between the two halves'); }
+    if (calm) {
       const c = S0.cell; if (!near) for (const e of sides) { if (e.from === e.to || c[e.a] !== e.at || c[1 - e.a] < e.from || c[1 - e.a] > e.to) continue; const n = [...c]; n[e.a] += e.s; if (!L.free(d, n)) continue;        // a side of one cell is pulled instead
         const o = 21 + 15 * px; q += knob(c[0] * CELL + (e.a ? 0 : e.s * o), c[1] * CELL + (e.a ? e.s * o : 0), '+', `data-add="${L.id(n)}" data-hint="add" data-k="add:${L.id(n)}"`, 'Add this cell to the box', cellBox(n)); }
       if (b.cells.length > 1 && !near) q += knob(c[0] * CELL + 21 - round() * 1.15 * px, c[1] * CELL - 21 + round() * 1.15 * px, '−', 'data-less="1" data-hint="less" data-k="less"', 'Take this cell away from the box', cellBox(c));
       const far = L.order(b.cells).reduce((p, q) => q[1] > p[1] || (q[1] === p[1] && q[0] > p[0]) ? q : p); const out = roomy ? -(round() + 5) * px : round() * .35 * px, kx = far[0] * CELL + 21 + out, ky = far[1] * CELL + 21 + out; labels.push([kx - 10 * px, -ky - 10 * px, 20 * px, 20 * px]); q += knob(kx, ky, '×', 'data-kill="1" data-hint="kill" data-k="kill"', 'Remove this box', path(G.outline(b.cells, .25)));
     }
   }
-  if (!drag || drag.kind === 'base') {                                 // all four sides and corners: "0" = columns at the right, "-0" = at the left, "1" = rows at the back, "-1" = at the front
+  if (calm || drag.kind === 'base') {                                  // all four sides and corners: "0" = columns at the right, "-0" = at the left, "1" = rows at the back, "-1" = at the front
     const o = 11 * px, [x0, x1, y0, y1] = [-21 - o, W - 21 + o, -21 - o, H - 21 + o], [mx, my] = [(nx - 1) * 21, (ny - 1) * 21], at = k => `data-base="${k}" data-hint="base" data-k="base:${k}"`, long = Math.min(40, unit * Math.min(nx, ny) * .5);
     q += grip(x1, my, 0, at('0'), 'Right edge of the base', 'of-base', long) + grip(x0, my, 0, at('-0'), 'Left edge of the base', 'of-base', long) + grip(mx, y1, 1, at('1'), 'Back edge of the base', 'of-base', long) + grip(mx, y0, 1, at('-1'), 'Front edge of the base', 'of-base', long)
       + bracket(x1, y1, 1, 1, at('0 1'), 'Back right corner of the base') + bracket(x0, y1, -1, 1, at('-0 1'), 'Back left corner of the base') + bracket(x1, y0, 1, -1, at('0 -1'), 'Front right corner of the base') + bracket(x0, y0, -1, -1, at('-0 -1'), 'Front left corner of the base');
@@ -1740,7 +1754,7 @@ function drawPlan() {
   if (limit) q += `<g id="mosttag" pointer-events="none">${most(D0, part, drag?.rect, drag?.back)[1]}</g>`;
   if (drag?.kind === 'new') q += `<path d="${path(G.outline(drag.cells, .6))}" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="${2 * px}" pointer-events="none"/>`;
   if (drag?.ghost) { const [x, y] = drag.ghost.at; q += `<g transform="translate(${x * CELL} ${-y * CELL})" pointer-events="none"><path d="${path(G.outline(drag.ghost.cells, .6))}" fill="rgba(216,50,60,.22)" stroke="#ef3b46" stroke-width="${2 * px}" stroke-dasharray="${5 * px} ${4 * px}"/></g>`; }
-  s.innerHTML = q; $('#planbox').classList.toggle('pulling', drag?.kind === 'base'); document.body.classList.toggle('dragging', !!drag && !['new', 'part'].includes(drag.kind));
+  s.innerHTML = q; $('#planbox').classList.toggle('pulling', drag?.kind === 'base'); document.body.classList.toggle('dragging', !!drag && !['new', 'part', 'walls'].includes(drag.kind)); s.style.cursor = drag?.kind === 'walls' ? 'pointer' : '';
   const g = $('#ghost'); g.hidden = !drag?.off;                      // a box on its way off the base follows the mouse, also over the 3D picture
   if (drag?.off) { const [a, b] = G.range(drag.cells, 0), [c, e] = G.range(drag.cells, 1), w = (b - a + 1) * CELL, h = (e - c + 1) * CELL; g.style.left = `${drag.off[0]}px`; g.style.top = `${drag.off[1]}px`; g.innerHTML = `<svg width="${w / px}" height="${h / px}" viewBox="${a * CELL - 21} ${-e * CELL - 21} ${w} ${h}"><path d="${path(G.outline(drag.cells, .6))}" fill="rgba(179,20,31,.35)" stroke="#ef3b46" stroke-width="${2 * px}" stroke-dasharray="${5 * px} ${4 * px}"/></svg>Remove`; }
   if (had) s.querySelector(`[data-k="${had}"]`)?.focus({ preventScroll: true });
@@ -1765,6 +1779,17 @@ function removeCut(s) {
 }
 function setMode(m) { mode = m; said = null; show(); }
 function removeBox() { const n = sel.box; change({ ...d, boxes: d.boxes.filter((_, i) => i !== n) }, { box: Math.max(0, n - 1), cell: null }); tell(`Box ${n + 1} removed.`); }
+/* The walls inside the chosen box: how many are different now, and what is said about it; one wall more or less is seen without words */
+const standing = b => L.walls(b).filter(w => !w.open).length, turned = (was, now) => Math.abs(standing(was) - standing(now));
+function wallsTo(b, out) { const n = turned(box(), b), all = out ? !standing(b) : standing(b) === L.walls(b).length; setBox(b); if (n > 1) tell(`${all ? `All walls ${out ? 'are out: one large space' : 'are back'}` : `${n} walls ${out ? 'taken out' : 'put back'}`}.`); }
+for (const [id, out] of [['wallsout', true], ['wallsin', false]]) {
+  const b = $(`#${id}`), say = on => $('#plan').classList.toggle(out ? 'out' : 'in', on); b.onclick = () => { const keys = b.matches(':focus-visible'); say(false); wallsTo(L.allWalls(box(), !out), out); if (keys && b.disabled) { $(out ? '#wallsin' : '#wallsout').focus(); $('#plan').classList.remove('out', 'in'); } };
+  b.onpointerenter = b.onfocus = () => say(true); b.onpointerleave = b.onblur = () => say(false);
+}
+function inner() {                                                   // the two buttons under the plan: always there, so nothing jumps; grey when there is nothing to do
+  const b = box(), w = b ? L.walls(b) : [], n = w.filter(q => !q.open).length, why = !b ? 'Choose a box first' : !w.length ? 'A box of one cell has no walls inside' : ''; $('#inner').style.visibility = mode === 'base' ? 'hidden' : ''; $('#innerof').textContent = b ? `Inside box ${sel.box + 1}` : 'Inside a box';
+  $('#wallsout').disabled = !n; $('#wallsin').disabled = n === w.length; $('#wallsout').title = why || (n ? `Takes out ${n > 1 ? `all ${n} walls` : 'the wall'} inside box ${sel.box + 1}: one large space` : 'No walls inside'); $('#wallsin').title = why || (n < w.length ? `Every cell of box ${sel.box + 1} is a space of its own again` : 'All walls are there');
+}
 function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near = L.pairs(box().cells).filter(p => p.some(c => L.same(c, sel.cell))).map(p => p.find(c => !L.same(c, sel.cell)))[0], boxes = [...d.boxes.slice(0, n), ...left, ...d.boxes.slice(n + 1)]; change({ ...d, boxes }, { box: n + left.findIndex(b => L.has(b.cells, near)), cell: near }); tell(left.length > 1 ? `One cell taken away: now ${left.length} boxes.` : 'One cell taken away.'); }
 {
   const s = $('#plan'), cellOf = t => t.split(',').map(Number), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), at = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); return [p.x / CELL, -p.y / CELL]; };
@@ -1774,7 +1799,10 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
   };
   const pullSide = (es, ks) => { const r = setSides(es, ks); if (r.done) change(r.next, r.sel); else show(); }, sidesOf = g => { const all = L.edges(box()); return g.dataset.side.split(' ').map(i => all[i]); }, edgesOf = b => b.dataset.base.split(' ').map(k => ({ a: +k.at(-1), low: k[0] === '-' }));
   const pane = $('#pane'), cellIn = (e, kind) => { const one = e.target.closest(`[data-${kind}]`); if (one) return cellOf(one.dataset[kind]); if (!e.target.closest(`[data-many=${kind}]`)) return null; const c = at(e).map(Math.round); return c.every((v, a) => v >= 0 && v < d.base[a]) && (kind === 'cut' || L.free(d, c)) ? c : null; };          // the cell under the mouse; among many cells from its place
-  const make = cells => change({ ...d, boxes: [...d.boxes, { cells, units: box()?.units ?? 15, open: [], fill: {} }] }, { box: d.boxes.length, cell: L.order(cells)[0] });
+  const make = cells => { change({ ...d, boxes: [...d.boxes, { cells, units: box()?.units ?? 15, open: [], fill: {} }] }, { box: d.boxes.length, cell: L.order(cells)[0] }); if (cells.length > 1) tell(unit < 26 ? 'New box. For one large space: <b>Remove all walls</b>. For single walls make the plan larger first: + at the top, next to Boxes.' : 'New box. <b>Click</b> a wall to take it out, <b>drag from wall to wall</b> for several, or <b>Remove all walls</b> at once.', false); };
+  /* Walls on the way of the mouse from p to q, in cells: a wall counts when it is crossed or followed, not when only its end is touched */
+  const passed = (p, q) => { const near = 6.5 / unit, n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / near)), out = []; for (let i = 1; i <= n; i++) { const c = [0, 1].map(a => p[a] + (q[a] - p[a]) * i / n); for (const a of [0, 1]) { const lo = Math.floor(c[a]), at = Math.round(c[1 - a]); if (Math.abs(c[a] - lo - .5) > near || Math.abs(c[1 - a] - at) > Math.min(.34, .5 - near)) continue; const u = [0, 0], v = [0, 0]; u[a] = lo; v[a] = lo + 1; u[1 - a] = v[1 - a] = at; out.push([u, v]); } } return out; };
+  const swept = (b, list, out) => { const on = list.filter(w => w.every(c => L.has(b.cells, c))); return on.length ? L.sweep(b, on, out) : b; };
   const act = t => {                                                // what a click or Enter does
     const w = t.closest('[data-wall]'), a = t.closest('[data-add]'), e = t.closest('[data-side]'), c = t.closest('[data-cell]'), f = t.closest('[data-free]');
     if (w) { const [p, q] = w.dataset.wall.split('|').map(cellOf); setBox(L.flip(box(), p, q)); }
@@ -1785,14 +1813,16 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
     else if (f) make([cellOf(f.dataset.free)]); else return false; return true;
   };
   s.addEventListener('pointerdown', e => {
-    if (e.button || e.target.closest('[data-wall],[data-add]')) return; if (settle()) { e.preventDefault(); return; }          // a number just typed counts first
-    const t = e.target.closest('[data-less],[data-kill]'), f = cellIn(e, 'free'), c = e.target.closest('[data-cell]'), g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'), m = e.target.closest('[data-seam]'), w = e.target.closest('[data-middle]'), u = cellIn(e, 'cut'); if (!t && !f && !c && !g && !b && !m && !w && !u) return; e.preventDefault(); s.setPointerCapture(e.pointerId); said = null;
+    if (e.button || e.target.closest('[data-add]')) return; const k = e.target.closest('[data-wall]')?.dataset.wall; let v = null; if (settle() && !(v = k && s.querySelector(`[data-wall='${k}']`))) { e.preventDefault(); return; }          // a number just typed counts first; a wall counts too, in the plan as it is then
+    v ??= e.target.closest('[data-wall]');
+    const t = e.target.closest('[data-less],[data-kill]'), f = cellIn(e, 'free'), c = e.target.closest('[data-cell]'), g = e.target.closest('[data-side]'), b = e.target.closest('[data-base]'), m = e.target.closest('[data-seam]'), w = e.target.closest('[data-middle]'), u = cellIn(e, 'cut'); if (!t && !f && !c && !g && !b && !m && !w && !u && !v) return; e.preventDefault(); s.setPointerCapture(e.pointerId); said = null;
     drag = { from: [e.clientX, e.clientY], unit, rolled: [pane.scrollLeft, pane.scrollTop] }; held = null;
-    if (t) Object.assign(drag, { kind: 'move', grab: at(e), tap: t.dataset.less ? takeCell : removeBox }); else if (f) Object.assign(drag, { kind: 'new', cells: [f], say: `1 × 1 cell, ${mm2(1, 1)}` }); else if (g) { const edges = sidesOf(g); Object.assign(drag, { kind: 'side', edges, k: edges.map(() => 0) }); } else if (b) Object.assign(drag, { kind: 'base', on: edgesOf(b).map(q => ({ ...q, n: d.base[q.a] })), left: planLeft, wide: planWide, more: 0, say: HINT.base });
+    if (v) { const w = v.dataset.wall.split('|').map(cellOf), out = !v.classList.contains('open'), last = [0, 1].map(a => (w[0][a] + w[1][a]) / 2), p = at(e); Object.assign(drag, { kind: 'walls', out, last, hold: last.map((q, a) => q - p[a]), one: L.sweep(box(), [w], out) }); drag.next = { ...d, boxes: d.boxes.map((q, i) => i === sel.box ? drag.one : q) }; drag.say = HINT[out ? 'wall' : 'open']; }
+    else if (t) Object.assign(drag, { kind: 'move', grab: at(e), tap: t.dataset.less ? takeCell : removeBox }); else if (f) Object.assign(drag, { kind: 'new', cells: [f], say: `1 × 1 cell, ${mm2(1, 1)}` }); else if (g) { const edges = sidesOf(g); Object.assign(drag, { kind: 'side', edges, k: edges.map(() => 0) }); } else if (b) Object.assign(drag, { kind: 'base', on: edgesOf(b).map(q => ({ ...q, n: d.base[q.a] })), left: planLeft, wide: planWide, more: 0, say: HINT.base });
     else if (w) Object.assign(drag, { kind: 'middle', say: HINT.middle });
     else if (m) Object.assign(drag, { kind: 'seam', seam: L.parts(d).seams[m.dataset.seam], k: 0, say: mode === 'base' ? HINT.cutline : HINT.seam }); else if (u) { spot1 = u; Object.assign(drag, { kind: 'part', first: spot1, say: HINT.cutcell }); }
     else { sel = { box: +c.dataset.box, cell: cellOf(c.dataset.cell) }; Object.assign(drag, { kind: 'move', grab: at(e) }); }
-    drag.start = drag.cells?.[0]; if (drag.kind !== 'new') show(); else drawPlan();
+    drag.start = drag.cells?.[0]; if (!['new', 'walls'].includes(drag.kind)) show(); else drawPlan();
   });
   /* Zoomed in: the plan rolls on while something is dragged to its edge */
   let held = null, rolling = 0; const zoomed = () => zoom > 1;
@@ -1803,7 +1833,7 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
   const lit = e => {                                                 // nothing held: the cell under the mouse among many
     const m = e.target.closest('[data-many]'), c = m ? cellIn(e, m.dataset.many) : null, o = s.querySelector('.over'); if (o) { o.setAttribute('visibility', c ? 'visible' : 'hidden'); if (c) { o.setAttribute('x', c[0] * CELL - 21); o.setAttribute('y', -c[1] * CELL - 21); } }
   };
-  s.addEventListener('pointermove', e => { if (!drag) { lit(e); return; } held = e; follow(e); if (zoomed() && !rolling) rolling = requestAnimationFrame(roll); });
+  s.addEventListener('pointermove', e => { if (!drag) { lit(e); return; } held = e; follow(e); if (zoomed() && !rolling && (drag?.kind !== 'walls' || drag.far > 12)) rolling = requestAnimationFrame(roll); });
   const follow = e => {
     if (!drag) return; drag.far = Math.max(drag.far ?? 0, Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1])); const by = [(e.clientX - drag.from[0] + pane.scrollLeft - drag.rolled[0]) / drag.unit, (drag.from[1] - e.clientY - pane.scrollTop + drag.rolled[1]) / drag.unit], p = at(e), r0 = pane.getBoundingClientRect(), gone = zoomed() && (e.clientX > r0.right + 40 || e.clientX < r0.left - 40 || e.clientY > r0.bottom + 40 || e.clientY < r0.top - 40);          // in cells
     if (drag.kind === 'move') {
@@ -1819,6 +1849,10 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
       const leftwards = drag.on.some(q => !q.a && q.low), edge = leftwards && e.clientX <= 8; if (edge && !drag.tick) drag.tick = setInterval(() => { if (drag?.tick) { drag.more++; follow(held); } }, 280); else if (!edge && drag.tick) { clearInterval(drag.tick); drag.tick = 0; }
       const on = drag.on.map(q => { const v = by[q.a] * (q.low ? -1 : 1), k = !q.a && q.low ? v > 0 ? Math.round(v * drag.unit / Math.min(drag.unit, 24)) + drag.more : Math.round(v + drag.more) : Math.round(v); return { ...q, n: clamp(q.n + k, 1, L.MOST) }; }), key = on.map(q => q.n).join(); if (key === (drag.key ?? drag.on.map(q => q.n).join())) return;
       drag.key = key; const r = sized(on), t = lostText(r), n = r.design.plate === 'none' ? 1 : L.parts(r.design).n; Object.assign(drag, { now: on, next: r.design, sel: same(r.design), say: `Base ${both(...r.design.base)}${n > 1 ? `, in ${n} parts` : ''}${t ? `. <b>${t}.</b>` : ''}` }); steppers(r.design);
+    } else if (drag.kind === 'walls') {
+      if (drag.far <= 4) return; const q = p.map((v, a) => v + drag.hold[a]), one = swept(drag.one, passed(drag.last, q), drag.out); drag.last = q;          // measured from the middle of the first wall, wherever it was taken hold of
+      if (one === drag.one) return; drag.one = one; drag.next = { ...d, boxes: d.boxes.map((q, i) => i === sel.box ? one : q) };
+      const n = turned(box(), one); drag.say = `<b>${n} wall${n > 1 ? 's' : ''} ${drag.out ? 'out' : 'back'}.</b> Drag on for more, let go when it is right. Esc leaves everything as it was.`;
     } else if (drag.kind === 'middle') {
       const r = room(), Y = laid(r.cells, r.spec), [u, v] = G.range(r.cells, Y.across), lo = (u - .5) * CELL + G.IN, hi = (v + .5) * CELL - G.IN, share = clamp(Math.round((p[Y.across] * CELL - lo) / (hi - lo) * 100), 15, 85); if (share === drag.key || (drag.key === undefined && drag.far < 3)) return; drag.key = share; shareTo(share, q => Object.assign(drag, q));
     } else if (drag.kind === 'seam') {
@@ -1834,7 +1868,7 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
     drawPlan();
   };
   /* Larger and smaller plan: what is in the middle, or under the mouse, stays there */
-  const setZoom = (z, p) => { if (drag) return; const [x, y] = p ?? [pane.clientWidth / 2, pane.clientHeight / 2], was = unit, at = [pane.scrollLeft + x, pane.scrollTop + y]; zoom = z; drawPlan(); const k = unit / was; if (!p && (mode === 'base' ? d.plate !== 'none' : box())) return reveal(true); pane.scrollLeft = at[0] * k - x; pane.scrollTop = at[1] * k - y; };
+  const setZoom = (z, p) => { if (drag) return; if (!undoable) said = null; const [x, y] = p ?? [pane.clientWidth / 2, pane.clientHeight / 2], was = unit, at = [pane.scrollLeft + x, pane.scrollTop + y]; zoom = z; drawPlan(); const k = unit / was; if (!p && (mode === 'base' ? d.plate !== 'none' : box())) return reveal(true); pane.scrollLeft = at[0] * k - x; pane.scrollTop = at[1] * k - y; };
   /* The chosen box, or the part last touched, to the middle of the plan: always, or only when it is out of sight */
   reveal = always => {
     if (zoom <= 1) return; const cells = mode === 'base' ? [L.parts(d).list[Math.max(0, L.parts(d).of(spot1.map((v, a) => Math.min(v, d.base[a] - 1))))]].flatMap(([x, y, w, h]) => [[x, y], [x + w - 1, y + h - 1]]) : box()?.cells; if (!cells) return;
@@ -1845,10 +1879,10 @@ function takeCell() { const n = sel.box, left = L.drop(box(), [sel.cell]), near 
   pane.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || $('#zoom').hidden) return; e.preventDefault(); const r = pane.getBoundingClientRect(); setZoom(Math.max(1, zoom * Math.exp(-e.deltaY * .01)), [e.clientX - r.left, e.clientY - r.top]); }, { passive: false });
   const end = ok => {
     const q = drag; drag = null; if (!q) return; clearInterval(q.tick); if (!ok) { show(); return; }
-    if (q.tap && (q.far ?? 0) <= 4) q.tap(); else if (q.kind === 'seam') { if (q.next) change(q.next); else if ((q.far ?? 0) > 4) show(); else if (mode === 'base') removeCut(q.seam); else setMode('base'); } else if (q.kind === 'new') make(q.cells); else if (q.away) removeBox(); else if (q.kind === 'base') { if (q.now) resizeTo(q.now); else show(); } else if (q.kind === 'side' && q.edges.length === 1 && !q.k[0] && !q.next) pullSide(q.edges, [1]); else if (q.next) change(q.next, q.sel); else show();
+    if (q.tap && (q.far ?? 0) <= 4) q.tap(); else if (q.kind === 'seam') { if (q.next) change(q.next); else if ((q.far ?? 0) > 4) show(); else if (mode === 'base') removeCut(q.seam); else setMode('base'); } else if (q.kind === 'new') make(q.cells); else if (q.away) removeBox(); else if (q.kind === 'walls') wallsTo(q.one, q.out); else if (q.kind === 'base') { if (q.now) resizeTo(q.now); else show(); } else if (q.kind === 'side' && q.edges.length === 1 && !q.k[0] && !q.next) pullSide(q.edges, [1]); else if (q.next) change(q.next, q.sel); else show();
   };
   s.addEventListener('pointerup', () => end(true)); s.addEventListener('pointercancel', () => end(false)); addEventListener('keydown', e => { if (e.key === 'Escape' && drag) end(false); });
-  s.addEventListener('click', e => { if (e.target.closest('[data-wall],[data-add]') || (!e.detail && e.target.closest('[data-less],[data-kill]'))) act(e.target); });          // − and × with the mouse: when the button is let go
+  s.addEventListener('click', e => { if (e.target.closest('[data-add]') || (!e.detail && e.target.closest('[data-wall],[data-less],[data-kill]'))) act(e.target); });          // walls, − and × with the mouse: when the button is let go
   s.addEventListener('pointerover', e => { if (!drag) hint(e.target.closest('[data-hint]')?.dataset.hint); });
   s.addEventListener('pointerleave', () => { if (!drag) { hint(); s.querySelector('.over')?.setAttribute('visibility', 'hidden'); } });
   s.addEventListener('focusin', e => { if (!drag && e.target.matches(':focus-visible')) hint(e.target.dataset.hint); });
@@ -2077,7 +2111,7 @@ function explain(cells, spec, units) {                               // what thi
 const inputs = q => [...q.querySelectorAll('button,input,select')];
 function show() {
   const on = document.activeElement, home = on?.closest('[id]'), nth = home && home !== on ? inputs(home).indexOf(on) : -1;
-  if (d.plate === 'none') mode = 'boxes'; list = L.pieces(d).map(piece); if (made.size > 600) { const now = new Set(list.map(q => q.key)); for (const [k, p] of made) if (!now.has(k)) { p.shape?.dispose(); p.edges?.dispose(); made.delete(k); } } const plates = L.filled(todo(), P(), d.lay); numbered(plates); drawPlan(); $('#see').hidden = mode === 'base';
+  if (d.plate === 'none') mode = 'boxes'; list = L.pieces(d).map(piece); if (made.size > 600) { const now = new Set(list.map(q => q.key)); for (const [k, p] of made) if (!now.has(k)) { p.shape?.dispose(); p.edges?.dispose(); made.delete(k); } } const plates = L.filled(todo(), P(), d.lay); numbered(plates); drawPlan(); inner(); $('#see').hidden = mode === 'base';
   for (const [k, b] of views) { b.setAttribute('aria-pressed', mode === k); b.disabled = k === 'base' && d.plate === 'none'; } $('#undo').disabled = !past.length; $('#redo').disabled = !ahead.length;
   const [nx, ny] = d.base, times = l => l.join(' × '), big = d.boxes.map((b, i) => L.tooBig(d, b.cells) ? i + 1 : 0).filter(Boolean); steppers(d);
   printing(); $('#printersay').textContent = `${d.plate !== 'none' && L.parts(d).n > 1 ? `${reddish(FOOT()) ? 'White' : 'Red'} frame = one piece` : 'One piece'}: up to ${both(...L.largest(d))}.`; $('#printersay').title = L.limits(d).length > 1 ? 'Either way round' : '';
@@ -2233,7 +2267,7 @@ function sturdiness(r, spec, units) {
   rows.push(word_('Floor layers', 'Layers of 0.2 mm'), seg(MM.insert.layers.map(v => { const b = button(String(v), layers === v, () => set({ layers: v })); b.title = `${(v * .2).toFixed(1)} mm`; return b; }), 'Layers of the floor of the insert')); if (low > layers) rows.push(line(`The floor gets ${low} layers here: the finger that pushes the insert out presses on it, not on a wall.`));
   fill('#firmrows', rows);
   const key = q => JSON.stringify(q?.firm ?? null), rest = d.boxes.flatMap(L.rooms).filter(q => q.spec && TYPE[q.spec.type].kind !== 'saddle'), other = rest.filter(q => key(q.spec) !== key(spec)).length; $('#firmall').hidden = !other;
-  $('#firmall').onclick = () => { const f = spec.firm; change({ ...d, boxes: d.boxes.map(b => ({ ...b, fill: Object.fromEntries(Object.entries(b.fill).map(([k, s]) => { if (TYPE[s.type].kind === 'saddle') return [k, s]; const { firm: _, ...q } = s; return [k, f ? { ...q, firm: f } : q]; })) })) }); tell(`All ${rest.length} inserts are built ${f ? (typeof f === 'string' ? f : 'like this one') : 'as sturdy as their space needs'}.`); };
+  $('#firmall').onclick = () => { const f = spec.firm; change({ ...d, boxes: d.boxes.map(b => ({ ...b, fill: Object.fromEntries(Object.entries(b.fill).map(([k, s]) => { if (!s || TYPE[s.type].kind === 'saddle') return [k, s]; const { firm: _, ...q } = s; return [k, f ? { ...q, firm: f } : q]; })) })) }); tell(`All ${rest.length} inserts are built ${f ? (typeof f === 'string' ? f : 'like this one') : 'as sturdy as their space needs'}.`); };
 }
 function endPicture(kind, lanes) {                                   // the ends of two walls, seen from the middle of the insert; lanes: from above
   const c = bright(INS(), .2);
