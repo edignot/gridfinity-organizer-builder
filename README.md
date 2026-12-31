@@ -167,8 +167,19 @@ The print window opens with everything chosen, and shows every plate before you 
 | **Nozzles** | 0.4 and 0.6 mm |
 | **Filaments** | PETG, PETG with fibres, PLA, ASA, ABS, or your own with the temperatures from its label |
 | **Settings** | 0.20 mm layers, no supports. For Bambu Lab printers they are saved in the project. |
+| **Print speed** | Standard, Fast or Fastest, see below |
 
 Boxes, inserts and base can each have their own filament and colour. ASA and ABS need a closed chamber: they are left out for the open Bambu Lab printers (P1P, A1, A1 mini, A2L), and for other brands you decide.
+
+**Print speed** changes how fast walls and infill are printed. Layers and line widths stay the same, so pieces of every speed fit each other, and the times on the page follow.
+
+| Speed | Time, by the slicer | What it does |
+|---|---|---|
+| Standard | A box of 6 × 3 cells, 105 mm high: 8.6 h on an X1 Carbon | Calm walls, the best surface |
+| Fast | The same box: 5.8 h | Faster walls, still within the limit of the filament |
+| Fastest | The same box: 4.9 h | Melts plain PETG faster than the preset of Bambu Lab allows. Rough spots are possible, and walls can be weaker. |
+
+On the open printers (A1, A1 mini, A2L) the gain is smaller. Fast and Fastest are new and not tested on every printer: print one small piece first, and try to bend and split its walls.
 
 The sizes follow the [Gridfinity specification](https://gridfinity.xyz/specification/), so the pieces are meant to work with Gridfinity bases and boxes from other makers.
 
@@ -179,10 +190,11 @@ This is an early version. The files are checked by calculation; only some pieces
 | Piece | State |
 |---|---|
 | Box, 2 × 2 cells, 105 mm high | Printed in PETG with glass fibre on an X1 Carbon with the 0.4 mm nozzle and on an A1 mini with the 0.6 mm nozzle; both good |
-| Inserts | Two earlier versions, printed in PETG, fit: the click of the first was too gentle, that of the second too hard to push out. The one used here lies between them and is not printed yet. |
+| Inserts | Two earlier versions, printed in PETG, fit: the click of the first was too gentle, that of the second too hard to push out. The one used here lies between them: printed in PETG with the 0.4 mm nozzle for spaces of 6 × 3 and 6 × 2 cells, 105 mm high, and the click is right. |
 | Boxes without walls inside | Printed in PETG with the 0.6 mm nozzle, 70 mm high; the long walls are stiff enough |
 | Light and heavy walls, classic hollow bottom, stackable rim, holes for magnets | Not printed yet. Print one small box first. |
-| Sturdier inserts (Strong, Heavy) | Calculated and sliced, not printed yet |
+| Sturdier inserts | Heavy: the two large ones above, good. Strong: calculated and sliced, not printed yet |
+| Print speed Fast and Fastest | Sliced for every printer, not printed yet with exactly these settings. A print with similar ones on an X1 Carbon was good, but the outer walls were rough for the first 20 mm after every start of a line, so Fastest prints them more slowly. |
 | Bases, connection pins, pliers saddle | Not judged yet. For a base in several parts, print the small test under **Base parts** first. |
 | Inserts with the 0.6 mm nozzle, all other printers | Settings come from Bambu Studio; no finished print yet |
 | Browser | Tested in Chrome, on a computer. Not made for phones. |

@@ -38,6 +38,9 @@
   }
 
 
+  /* PETG of any brand, or an own filament made from it: the only one whose melt limit "fastest" raises. The others keep what their maker or Bambu says */
+  const plain = (D, f) => (f.k === 'own' ? D.kinds[f.kind][1] : f.k) === 'petg';
+
   /* The project settings: a printer with its nozzle, and two or three filaments, each with its own column in every filament setting. The same as Bambu Studio writes them. */
   function settings(D, d, P) {
     const { base, sets } = D.sets, s = sets[P.at], cfg = { ...base, ...s.cfg }, one = (v, k) => v.map(() => String(k)); for (const k of s.without) delete cfg[k];
@@ -45,13 +48,15 @@
       const q = s.fil[f.k === 'own' ? D.kinds[f.kind][1] : f.k], c = { ...q.cols }, diff = new Set(q.diff.split(';').filter(Boolean));
       if (f.k === 'own') { const set = (k, v) => { if (!c[k] || String(c[k][0]) === String(v)) return; c[k] = one(c[k], v); diff.add(k); }; for (const e of ['', '_initial_layer']) { set(`nozzle_temperature${e}`, f.nozzle); for (const b of ['textured', 'hot', 'eng']) set(`${b}_plate_temp${e}`, f.bed); }
         set('nozzle_temperature_range_low', Math.min(f.nozzle, c.nozzle_temperature_range_low[0])); set('nozzle_temperature_range_high', Math.max(f.nozzle, c.nozzle_temperature_range_high[0])); }
+      const melt = s.melt[d.speed], most = 'filament_max_volumetric_speed'; if (melt && plain(D, f) && c[most].some(v => +v < melt)) { c[most] = c[most].map(v => String(Math.max(+v, melt))); diff.add(most); }          // "fastest": plain PETG is melted faster than Bambu's preset allows
       return { c, diff: [...diff].sort().join(';'), group: q.group };
     });
     for (const k of Object.keys(cols[0].c)) cfg[k] = cols.flatMap(q => q.c[k]);
+    const quick = s.speed[d.speed] ?? {}, changed = [...new Set([...s.diff[0].split(';').filter(Boolean), ...Object.keys(quick)])].sort().join(';'); for (const [k, v] of Object.entries(quick)) cfg[k] = one(cfg[k], v);
     const colours = all.map(f => f.c.toUpperCase()), heads = cfg.nozzle_diameter.length;
     if (heads > 1 || cfg.extruder_max_nozzle_count?.[0] > 1) Object.assign(cfg, { extruder_nozzle_stats: Array(heads).fill('Standard#1'), flush_multiplier: Array(heads).fill('1'), flush_multiplier_fast: Array(heads).fill(cfg.flush_multiplier_fast?.[0] ?? '1') });          // more than one nozzle: which ones are in the printer; Bambu Studio doesn't slice without
     return Object.assign(cfg, { filament_self_index: cols.flatMap((q, i) => one(q.c.filament_self_index, i + 1)), filament_colour: colours, filament_map: Array(n).fill('1'), flush_volumes_matrix: Array(heads).fill(P.flush.flat().map(String)).flat(), flush_volumes_vector: Array(2 * n).fill('140'),
-      different_settings_to_system: [s.diff[0], ...cols.map(q => q.diff), s.diff[1]], inherits_group: [s.group[0], ...cols.map(q => q.group), s.group[1]] });
+      different_settings_to_system: [changed, ...cols.map(q => q.diff), s.diff[1]], inherits_group: [s.group[0], ...cols.map(q => q.group), s.group[1]] });
   }
 
   /* The place of a piece in 3mf: turned by 90 degrees around its middle or not, then moved */
@@ -107,14 +112,15 @@
         ['_rels/.rels', text(xml + `<Relationships xmlns="${rel}"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`)],
         ['3D/3dmodel.model', await pressed(text(`${xml}<model unit="millimeter" xml:lang="en-US" xmlns="${core}">\n<resources>\n${objects}\n</resources>\n<build>\n${items}\n</build>\n</model>`))]])]);
     }
+    const s = D.sets.sets[P.at], quick = s.speed[d.speed], walls = quick ? [quick.outer_wall_speed, quick.inner_wall_speed] : ['outer_wall_speed', 'inner_wall_speed'].map(k => +(s.cfg[k] ?? D.sets.base[k])[0]), melt = s.melt[d.speed] && d.fil.some(f => plain(D, f)) ? `\nPlain PETG: at most ${s.melt[d.speed]} mm3/s (maximum volumetric speed); less if your printer or the spool label says so` : '';
     const temp = f => f.k === 'own' ? `, nozzle ${f.nozzle} °C, bed ${f.bed} °C` : ', temperatures from the spool label', [a, b, c] = P.fil.map((f, i) => f.name + temp(d.fil[i])), g = D.geom.box;
     const own = list.map(q => [q.name, Object.entries(special(D, q)).map(([k, v]) => ({ sparse_infill_density: `infill ${v}`, bottom_shell_layers: `bottom layers ${v}` })[k])]).filter(([, l]) => l.length).map(([n, l]) => `\n${n}: ${l.join(', ')}`).join('');
-    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill ${g.infill} % grid\nTop layers 5, bottom layers ${g.layers_closed}; inserts: bottom layers ${D.own[2].bottom_shell_layers}\nConnection pins: walls 4${own}\nWalls 60 mm/s outside, 100 mm/s inside\nNo supports, no brim. Keep the pieces as they lie on the plate.\n${list.some(q => q.size) ? `\nPieces\n${list.map(q => `${q.n} x ${q.name}: ${q.size.replace(/×/g, 'x')}`).join('\n')}\n` : ''}`)]);
+    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill ${g.infill} % grid\nTop layers 5, bottom layers ${g.layers_closed}; inserts: bottom layers ${D.own[2].bottom_shell_layers}\nConnection pins: walls 4${own}\nWalls ${walls[0]} mm/s outside, ${walls[1]} mm/s inside${melt}\nNo supports, no brim. Keep the pieces as they lie on the plate.\n${list.some(q => q.size) ? `\nPieces\n${list.map(q => `${q.n} x ${q.name}: ${q.size.replace(/×/g, 'x')}`).join('\n')}\n` : ''}`)]);
     return zip(files);
   }
 
   /* <D.name>-4x4-x1c-0.4_base-2box-5ins_12-28-1143.3mf */
-  const fileName = (D, d, list, when, plates = 1) => { const own = typeof d.printer === 'object', who = own ? d.printer.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) || 'printer' : d.printer, n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), say = [n('base') && 'base', n('key') && `${n('key')}pin`, n('box') && `${n('box')}box`, n('insert') && `${n('insert')}ins`].filter(Boolean).join('-'); return `${D.name}-${d.base.join('x')}-${who}-${d.nozzle}_${say}_${when}.${own || plates > MOST ? 'zip' : '3mf'}`; };
+  const fileName = (D, d, list, when, plates = 1) => { const own = typeof d.printer === 'object', who = own ? d.printer.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) || 'printer' : d.printer, n = k => list.filter(q => q.kind === k).reduce((s, q) => s + q.n, 0), say = [n('base') && 'base', n('key') && `${n('key')}pin`, n('box') && `${n('box')}box`, n('insert') && `${n('insert')}ins`].filter(Boolean).join('-'); return `${D.name}-${d.base.join('x')}-${who}-${d.nozzle}${d.speed && d.speed !== 'standard' ? `-${d.speed}` : ''}_${say}_${when}.${own || plates > MOST ? 'zip' : '3mf'}`; };
 
   Object.assign(root, { organizer: { MOST, esc, project, models, settings, fileName, crc32 } });
 })(typeof module === 'object' ? module.exports : window);

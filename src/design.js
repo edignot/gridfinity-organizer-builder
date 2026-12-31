@@ -1,5 +1,5 @@
 /* What a design is made of: used by the page and by the checks (node).
-   design = {base: [columns, rows], printer: one of D.printers or an own one {name, w, d: its bed}, nozzle: 0.4 | 0.6, fil: [boxes and base, inserts], each {k: one of D.fils, c: colour} or an own one {k: "own", kind: one of D.kinds, name, nozzle, bed: temperatures, c},
+   design = {base: [columns, rows], printer: one of D.printers or an own one {name, w, d: its bed}, nozzle: 0.4 | 0.6, speed: "standard" | "fast" | "fastest", fil: [boxes and base, inserts], each {k: one of D.fils, c: colour} or an own one {k: "own", kind: one of D.kinds, name, nozzle, bed: temperatures, c},
              plate: "plain" = a frame without a floor | "screws" | "magnets" | "none", join: true = the base has pockets for connection pins on every edge,
              make: how all boxes are built: {wall in mm, ribs: "none" = closed floor | "inserts" = hollow feet with ribs in every space with an insert | "all" | "bare" = hollow without ribs, the feet show from inside (classic; a space with an insert gets ribs), layers: of the bottom, holes to push an insert out: "none" | "inserts" | "all", infill in %, under = holes from below: "none" | "screws" | "magnets", spots = where these are: "corners" = the outer corners of the box | "all" = all four corners of every cell}, want: {key of a piece: how many to print, when not as many as in the design; the page asks this anew for every print and never keeps it},
              split: [[column, row, wide, deep], ...] = the parts of the base as the user cut them; left out: the builder cuts,
@@ -94,6 +94,7 @@
     const word = (v, n) => String(v ?? '').replace(/[^\p{L}\p{N} .,+()/-]/gu, '').trim().slice(0, n), whole = (v, lo, hi, or) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.round(+v))) : or, isOwn = p => typeof p === 'object', has1 = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);          // only names that are really in the list
     const ownPrinter = p => word(p?.name, 24) ? { name: word(p.name, 24), w: whole(p.w, 90, 1000, 220), d: whole(p.d, 90, 1000, 220) } : null;
     const ownFil = f => word(f?.name, 24) && has1(D.kinds, f.kind) ? { k: 'own', kind: f.kind, name: word(f.name, 24), nozzle: whole(f.nozzle, 180, 320, 240), bed: whole(f.bed, 0, 120, 70) } : null;
+    const SPEEDS = ['standard', 'fast', 'fastest'];
     const lacks = (printer, f) => !isOwn(printer) && D.printers[printer].lacks.includes(f.k === 'own' ? D.kinds[f.kind][1] : f.k);          // this printer can't print it
     /* The part of a design that says how it is printed; whatever is missing or impossible gets the usual value */
     function printing(d) {
@@ -101,7 +102,7 @@
       const fil = (D.start ?? D.usual).map((u, i) => { const q = d?.fil?.[i], f = q?.k === 'own' ? ownFil(q) : has1(D.fils, q?.k) ? { k: q.k } : { k: u.k }; return { ...(f && !lacks(printer, f) ? f : { k: 'petg' }), c: /^#[0-9a-f]{6}$/i.test(q?.c) ? q.c.toLowerCase() : u.c }; });
       const q = d?.fil?.[2], own = q && !q.same && (q.k === 'own' ? ownFil(q) : has1(D.fils, q.k) ? { k: q.k } : null);          // the base: printed like the boxes, or with a filament of its own
       fil.push(own ? { ...(lacks(printer, own) ? { k: 'petg' } : own), c: /^#[0-9a-f]{6}$/i.test(q.c) ? q.c.toLowerCase() : fil[0].c } : { ...fil[0], same: true });
-      return { printer, nozzle, fil };
+      return { printer, nozzle, speed: SPEEDS.includes(d?.speed) ? d.speed : SPEEDS[0], fil };
     }
     /* What has to be flushed out of the nozzle when colour a is followed by colour b, in mm³, the way Bambu Studio calculates it: more for a lighter or another colour; least = what is in the nozzle anyway */
     function flushed(a, b, least) {
@@ -113,8 +114,8 @@
     /* A piece's filament: 1 boxes, 2 inserts, 3 base. Times are measured for boxes with the base, and for inserts */
     const like = fil => fil === 2 ? 2 : 1;
     function who(d) {
-      const key = JSON.stringify([d.printer, d.nozzle, d.fil]); if (told.has(key)) return told.get(key);
-      const own = isOwn(d.printer), at = `${own ? 'x1c' : d.printer} ${d.nozzle}`, p = own ? { name: d.printer.name, bed: [d.printer.w, d.printer.d], area: [0, 0, d.printer.w, d.printer.d], corner: null } : D.printers[d.printer], t = D.times[at];
+      const key = JSON.stringify([d.printer, d.nozzle, d.speed, d.fil]); if (told.has(key)) return told.get(key);
+      const own = isOwn(d.printer), at = `${own ? 'x1c' : d.printer} ${d.nozzle}`, p = own ? { name: d.printer.name, bed: [d.printer.w, d.printer.d], area: [0, 0, d.printer.w, d.printer.d], corner: null } : D.printers[d.printer], t = { ...D.times[at], ...D.times[at].speeds?.[d.speed] };          // the times of this speed, where they differ
       const heavy = f => { const c = D.sets.sets[at].fil[f].cols; return c.filament_density[0] * c.filament_flow_ratio[0]; }, k = d.fil.map(f => f.k === 'own' ? D.kinds[f.kind][1] : f.k);
       const bare = d.fil.map(({ same, ...f }) => JSON.stringify(f)), spools = [...new Set(bare)], of = k => D.sets.sets[at].cfg[k] ?? D.sets.base[k], least = +of('nozzle_volume')[0], heat = (f, k) => f.k === 'own' ? [f.nozzle, f.bed] : ['nozzle_temperature', 'textured_plate_temp'].map(q => +D.sets.sets[at].fil[k].cols[q][0]);          // the spools of a design: a filament used twice is one
       const out = { ...p, slot: bare.map(b => spools.indexOf(b) + 1), flush: spools.map(a => spools.map(b => a === b ? 0 : flushed(JSON.parse(a).c, JSON.parse(b).c, least))), heads: (of('extruder_max_nozzle_count') ?? ['1']).reduce((s, n) => s + +n, 0), key: own ? null : d.printer, at, nozzle: d.nozzle, times: t, rate: k.map((f, i) => t.rate[like(i + 1) - 1] * (t.fil[f]?.[like(i + 1) - 1] ?? 1)), least: k.map((f, i) => [t.least[like(i + 1)] + Math.min(0, t.slow[f] - t.slow[D.usual[like(i + 1) - 1].k]), t.slow[f] + 1.5]), heavy: k.map((f, i) => heavy(f) / heavy(D.usual[like(i + 1) - 1].k)),
@@ -472,6 +473,6 @@
     }
     /* The plates of a design: as chosen; what can't be on one plate is put on as few as possible */
     const filled = (list, P, how) => plates(list, P, how) ?? plates(list, P);
-    return { MOST, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, sweep, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
+    return { MOST, SPEEDS, who, printing, ownPrinter, ownFil, lacks, isOwn, id, same, has, wall, walls, rooms, roomOf, flip, sweep, allWalls, grow, drop, shift, place, edges, pull, resized, free, fits, clean, parts, cutAs, reach, carve, slide, unite, limit, limits, tooBig, largest, oneSpace, near, shape, pieces, chosen, zones, grams, minutes, boxes, built, differs, remake, stacks, tall, spaces, held, usualLayers, STANDARD, CHOICES, LEVELS, gives, needs, sturdy, levelOf, insertGrams, plain, swaps, pack, plates, filled, least, WAYS, mixes, order, pairs };
   };
 })(typeof module === 'object' ? module.exports : window);

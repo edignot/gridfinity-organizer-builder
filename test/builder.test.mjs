@@ -107,6 +107,15 @@ test('every piece lies on a plate, and the print file is complete', async () => 
   for (const f of ['[Content_Types].xml', '3D/3dmodel.model', 'Metadata/project_settings.config', 'Metadata/model_settings.config']) assert.ok(text.includes(f), f);
 });
 
+test('print speed: Fast is quicker than Standard, Fastest quicker still, with every printer and nozzle; the pieces stay the same', () => {
+  const set = (o = {}) => L.clean({ base: [2, 2], plate: 'none', boxes: [{ cells: R(0, 0, 2, 2), units: 15, fill: { '0,0': { type: '9-slots' } } }], ...o }), list = L.chosen(set(), L.pieces(set())).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; });
+  assert.equal(L.printing(set()).speed, 'standard'); assert.equal(L.printing(set({ speed: 'warp' })).speed, 'standard');
+  for (const printer of Object.keys(D.printers)) for (const nozzle of [.4, .6]) {
+    const min = L.SPEEDS.map(speed => L.plates(list, L.who(set({ printer, nozzle, speed }))).reduce((s, p) => s + p.min, 0)); assert.ok(min[0] > min[1] && min[1] >= min[2], `${printer} ${nozzle}: ${min.map(Math.round)}`);
+  }
+  assert.deepEqual(L.pieces(set({ speed: 'fastest' })).map(q => q.key), L.pieces(set()).map(q => q.key));
+});
+
 test('index.html is made from these sources (npm run build)', () => {
   const open = html => html.replace(/"b64":"([^"]+)"/, (_, b) => zlib.inflateRawSync(Buffer.from(b, 'base64')).toString());     // unpacked, because another version of Node may pack the same settings differently
   assert.ok(open(fs.readFileSync(at('index.html'), 'utf8')) === open(page()), 'index.html is out of date: run npm run build');
