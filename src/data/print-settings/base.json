@@ -270,7 +270,7 @@
   "0"
  ],
  "inner_wall_jerk": "9",
- "inner_wall_line_width": "0.42",
+ "inner_wall_line_width": "0.5",
  "inner_wall_speed": [
   "100",
   "100"
@@ -283,7 +283,7 @@
  "interlocking_depth": "2",
  "interlocking_orientation": "22.5",
  "internal_bridge_support_thickness": "0.8",
- "internal_solid_infill_line_width": "0.42",
+ "internal_solid_infill_line_width": "0.5",
  "internal_solid_infill_pattern": "zig-zag",
  "internal_solid_infill_speed": [
   "100",
@@ -462,7 +462,7 @@
   "5000"
  ],
  "outer_wall_jerk": "9",
- "outer_wall_line_width": "0.42",
+ "outer_wall_line_width": "0.5",
  "outer_wall_speed": [
   "60",
   "60"
@@ -701,7 +701,7 @@
  "sparse_infill_filament": "0",
  "sparse_infill_lattice_angle_1": "-45",
  "sparse_infill_lattice_angle_2": "45",
- "sparse_infill_line_width": "0.45",
+ "sparse_infill_line_width": "0.5",
  "sparse_infill_pattern": "grid",
  "sparse_infill_speed": [
   "100",

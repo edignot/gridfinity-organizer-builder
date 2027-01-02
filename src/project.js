@@ -63,6 +63,13 @@
   const TURN = r => r ? '0 1 0 -1 0 0 0 0 1' : '1 0 0 0 1 0 0 0 1';
   /* What a box needs of its own in the slicer: another infill or number of bottom layers than usual */
   const special = (D, q) => { const h = q.kind === 'box' && q.args?.[3], g = D.geom.box; return { ...(h && h.infill !== g.infill && { sparse_infill_density: `${h.infill}%` }), ...(h && (h.layers ?? g.layers_closed) !== g.layers_closed && { bottom_shell_layers: h.layers }) }; };
+  /* The heights [from, to] in which a box gets no infill: where its inner walls cross there is room for a dot only, and the nozzle would jump to each of them on every layer; dots = {nozzle: {wall: only for walls up to, from, below: up to so far below the top, lip: the same with a stacking rim}} */
+  /* Is a wall between two spaces stepped: do both of its sides run on past the other space, along the outside of the box? Such a wall is thicker than its lines can fill (shapes.js -> outwards), infill ties its two skins together */
+  const stepped = (cells, rooms) => {
+    const on = (l, x, y) => l.some(c => c[0] === x && c[1] === y), past = (room, [x, y], [dx, dy]) => [1, -1].some(s => { for (let n = 0; ; n += s) { const a = x + n * Math.abs(dy), b = y + n * Math.abs(dx); if (!on(room, a, b) || on(room, a + dx, b + dy)) return false; if (!on(cells, a + dx, b + dy)) return true; } });
+    return rooms.some(r => r.some(c => [[1, 0], [0, 1]].some(d => { const b = [c[0] + d[0], c[1] + d[1]], o = rooms.find(q => q !== r && on(q, ...b)); return o && past(r, c, d) && past(o, b, [-d[0], -d[1]]); })));
+  };
+  const dots = (D, q, nozzle) => { const s = D.dots[nozzle], [cells, units, rooms, how] = q.args ?? []; if (q.kind !== 'box' || !s || rooms.length < 2 || (how?.wall ?? D.geom.box.wall) > s.wall || stepped(cells, rooms)) return null; const to = units * D.geom.gridfinity.unit - (how?.lip ? s.lip : s.below); return to - s.from >= 2 ? [s.from, to] : null; };
 
   const MOST = 36;                                                   // plates in one project, more Bambu Studio doesn't take
   /* One project, or a folder (zip) with several when there are more plates than one takes. name = the file's, for the names inside the folder */
@@ -89,6 +96,7 @@
     const about = used.map(k => { const q = P[k]; return `  <object id="${q.id + 1}">\n    <metadata key="name" value="${esc(q.name)}"/>\n    <metadata key="extruder" value="${printer.slot[q.fil - 1]}"/>\n`
       + Object.entries(q.own).map(([a, b]) => `    <metadata key="${a}" value="${b}"/>\n`).join('')
       + `    <part id="${q.id}" subtype="normal_part">\n      <metadata key="name" value="${esc(q.name)}"/>\n      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n      <mesh_stat face_count="${q.faces}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>\n    </part>\n  </object>\n`; }).join('');
+    const ranges = used.map((k, i) => { const r = dots(D, list.find(x => x.key === k), printer.nozzle); return r ? ` <object id="${i + 1}">\n  <range min_z="${r[0].toFixed(2)}" max_z="${r[1].toFixed(2)}">\n   <option opt_key="extruder">0</option>\n   <option opt_key="layer_height">0.2</option>\n   <option opt_key="sparse_infill_density">0%</option>\n  </range>\n </object>\n` : ''; }).join('');
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n', rel = 'http://schemas.openxmlformats.org/package/2006/relationships', model = 'http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel';
     return zip([
       ['[Content_Types].xml', text(xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n</Types>')],
@@ -98,12 +106,13 @@
       ...used.map(k => [`3D/Objects/object_${P[k].id}.model`, P[k]]),
       ['Metadata/project_settings.config', await pressed(text(JSON.stringify({ ...settings(D, d, printer), ...(plates.some(p => p.tower) && { wipe_tower_x: plates.map(p => at(p, 0, wide)), wipe_tower_y: plates.map(p => at(p, 1, deep)) }) }, null, 4)))],
       ['Metadata/model_settings.config', text(xml + `<config>\n${about}${sheets}</config>`)],
+      ...(ranges ? [['Metadata/layer_config_ranges.xml', text(`<?xml version="1.0" encoding="utf-8"?>\n<objects>\n${ranges}</objects>\n`)]] : []),
     ]);
   }
 
   /* For a printer of another brand: a folder (zip) with one plain 3mf per plate, the pieces in place, and the settings to type in */
   async function models(D, d, P, plates, list) {
-    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n', rel = 'http://schemas.openxmlformats.org/package/2006/relationships', core = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02', files = [], [wide, deep] = P.bed, line = P.nozzle === .4 ? '0.42' : '0.62';
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n', rel = 'http://schemas.openxmlformats.org/package/2006/relationships', core = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02', files = [], [wide, deep] = P.bed, line = D.lines[P.nozzle];
     for (const [n, p] of plates.entries()) {
       const used = [...new Set(p.items.map(i => i[0]))], objects = used.map((k, i) => { const q = list.find(x => x.key === k); return meshFile(q.mesh, i + 1).match(/<object[\s\S]*<\/object>/)[0].replace('type="model"', `type="model" name="${esc(q.name)}"`); }).join('\n'), high = k => list.find(x => x.key === k).mesh.size[2] / 2;
       const items = p.items.map(([k, x, y, r]) => `<item objectid="${used.indexOf(k) + 1}" transform="${TURN(r)} ${num(wide / 2 + x)} ${num(deep / 2 + y)} ${num(high(k))}"/>`).join('\n');
@@ -115,7 +124,7 @@
     const s = D.sets.sets[P.at], quick = s.speed[d.speed], walls = quick ? [quick.outer_wall_speed, quick.inner_wall_speed] : ['outer_wall_speed', 'inner_wall_speed'].map(k => +(s.cfg[k] ?? D.sets.base[k])[0]), melt = s.melt[d.speed] && d.fil.some(f => plain(D, f)) ? `\nPlain PETG: at most ${s.melt[d.speed]} mm3/s (maximum volumetric speed); less if your printer or the spool label says so` : '';
     const temp = f => f.k === 'own' ? `, nozzle ${f.nozzle} °C, bed ${f.bed} °C` : ', temperatures from the spool label', [a, b, c] = P.fil.map((f, i) => f.name + temp(d.fil[i])), g = D.geom.box;
     const own = list.map(q => [q.name, Object.entries(special(D, q)).map(([k, v]) => ({ sparse_infill_density: `infill ${v}`, bottom_shell_layers: `bottom layers ${v}` })[k])]).filter(([, l]) => l.length).map(([n, l]) => `\n${n}: ${l.join(', ')}`).join('');
-    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill ${g.infill} % grid\nTop layers 5, bottom layers ${g.layers_closed}; inserts: bottom layers ${D.own[2].bottom_shell_layers}\nConnection pins: walls 4${own}\nWalls ${walls[0]} mm/s outside, ${walls[1]} mm/s inside${melt}\nNo supports, no brim. Keep the pieces as they lie on the plate.\n${list.some(q => q.size) ? `\nPieces\n${list.map(q => `${q.n} x ${q.name}: ${q.size.replace(/×/g, 'x')}`).join('\n')}\n` : ''}`)]);
+    files.push(['settings.txt', text(`Print settings for ${P.name}, ${P.nozzle} mm nozzle\n\n${d.fil[2].same ? `Boxes and base: ${a}` : `Boxes: ${a}\nBase: ${c}`}\nInserts: ${b}\n\nLayer height 0.20 mm, also the first layer: floors and clicks are made for it\nLine width of the walls ${line} mm\nWalls 2, infill ${g.infill} % grid\nSeam of the boxes at the back\nTop layers 5, bottom layers ${g.layers_closed}; inserts: bottom layers ${D.own[2].bottom_shell_layers}\nConnection pins: walls 4${own}\nWalls ${walls[0]} mm/s outside, ${walls[1]} mm/s inside${melt}\nNo supports, no brim. Keep the pieces as they lie on the plate.\n${list.some(q => q.size) ? `\nPieces\n${list.map(q => `${q.n} x ${q.name}: ${q.size.replace(/×/g, 'x')}`).join('\n')}\n` : ''}`)]);
     return zip(files);
   }
 

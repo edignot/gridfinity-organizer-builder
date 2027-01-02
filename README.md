@@ -129,7 +129,7 @@ A grid keeps its number of slots when the space is larger: a 5 × 5 grid in 2 ×
 |---|---|---|---|
 | Light | 1.2 mm, 0.84 mm between narrow slots | Open | 4 layers |
 | Strong | The same | Joined: they widen upwards and meet below the rim, printed without support | 5 layers |
-| Heavy | One line thicker | Closed all around | 5 layers |
+| Heavy | 1.6 mm, 1.2 mm between narrow slots | Closed all around | 5 layers |
 
 **Automatic** takes the lightest one whose walls move no more than about 2.5 mm at the top under a push of half a kilo. That is a calculation, not a measurement. Under **Details** you can set walls, ends and floor one by one.
 
@@ -175,9 +175,9 @@ Boxes, inserts and base can each have their own filament and colour. ASA and ABS
 
 | Speed | Time, by the slicer | What it does |
 |---|---|---|
-| Standard | A box of 6 × 3 cells, 105 mm high: 8.6 h on an X1 Carbon | Calm walls, the best surface |
-| Fast | The same box: 5.8 h | Faster walls, still within the limit of the filament |
-| Fastest | The same box: 4.9 h | Melts plain PETG faster than the preset of Bambu Lab allows. Rough spots are possible, and walls can be weaker. |
+| Standard | A box of 6 × 3 cells, 105 mm high, without inner walls: 7.2 h on an X1 Carbon | Calm walls, the best surface |
+| Fast | The same box: 5.4 h | Faster walls, still within the limit of the filament |
+| Fastest | The same box: 5.3 h. Shortens inserts more than boxes | Melts plain PETG faster than the preset of Bambu Lab allows. Rough spots are possible, and walls can be weaker. |
 
 On the open printers (A1, A1 mini, A2L) the gain is smaller. Fast and Fastest are new and not tested on every printer: print one small piece first, and try to bend and split its walls.
 
@@ -195,6 +195,7 @@ This is an early version. The files are checked by calculation; only some pieces
 | Light and heavy walls, classic hollow bottom, stackable rim, holes for magnets | Not printed yet. Print one small box first. |
 | Sturdier inserts | Heavy: the two large ones above, good. Strong: calculated and sliced, not printed yet |
 | Print speed Fast and Fastest | Sliced for every printer, not printed yet with exactly these settings. A print with similar ones on an X1 Carbon was good, but the outer walls were rough for the first 20 mm after every start of a line, so Fastest prints them more slowly. |
+| Wider lines (0.50 mm with the 0.4 mm nozzle, 0.73 mm with the 0.6 mm nozzle) and no infill where there was only a dot, both since 1 January 2027 | Sliced for every printer, not printed yet. The prints named here had lines of 0.42 and 0.62 mm. Print one small piece first. |
 | Bases, connection pins, pliers saddle | Not judged yet. For a base in several parts, print the small test under **Base parts** first. |
 | Inserts with the 0.6 mm nozzle, all other printers | Settings come from Bambu Studio; no finished print yet |
 | Browser | Tested in Chrome, on a computer. Not made for phones. |

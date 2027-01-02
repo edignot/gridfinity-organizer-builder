@@ -9,7 +9,7 @@
    "gap_infill_speed": 100
   },
   "fastest": {
-   "outer_wall_speed": 100,
+   "outer_wall_speed": 85,
    "inner_wall_speed": 200,
    "sparse_infill_speed": 200,
    "internal_solid_infill_speed": 200,
@@ -3555,7 +3555,7 @@
   ""
  ],
  "diff": [
-  "bottom_shell_layers;bottom_surface_pattern;brim_object_gap;brim_type;brim_width;gap_infill_speed;initial_layer_infill_speed;initial_layer_print_height;inner_wall_speed;internal_solid_infill_speed;layer_height;outer_wall_speed;reduce_crossing_wall;sparse_infill_density;timelapse_type;top_shell_layers;top_surface_pattern;top_surface_speed;wall_generator;wall_transition_filter_deviation",
+  "bottom_shell_layers;bottom_surface_pattern;brim_object_gap;brim_type;brim_width;gap_infill_speed;initial_layer_infill_speed;initial_layer_print_height;inner_wall_line_width;inner_wall_speed;internal_solid_infill_speed;layer_height;outer_wall_line_width;outer_wall_speed;reduce_crossing_wall;sparse_infill_density;timelapse_type;top_shell_layers;top_surface_pattern;top_surface_speed;wall_generator;wall_transition_filter_deviation",
   "machine_max_acceleration_travel;machine_max_acceleration_x;machine_max_acceleration_y"
  ],
  "cfg": {
@@ -3649,7 +3649,7 @@
   "inner_wall_acceleration": [
    "0"
   ],
-  "inner_wall_line_width": "0.62",
+  "inner_wall_line_width": "0.73",
   "inner_wall_speed": [
    "100"
   ],
@@ -3757,7 +3757,7 @@
   "outer_wall_acceleration": [
    "5000"
   ],
-  "outer_wall_line_width": "0.62",
+  "outer_wall_line_width": "0.73",
   "outer_wall_speed": [
    "60"
   ],

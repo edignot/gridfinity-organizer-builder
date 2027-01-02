@@ -107,6 +107,14 @@ test('every piece lies on a plate, and the print file is complete', async () => 
   for (const f of ['[Content_Types].xml', '3D/3dmodel.model', 'Metadata/project_settings.config', 'Metadata/model_settings.config']) assert.ok(text.includes(f), f);
 });
 
+test('walls inside a box get no dots of infill, but a stepped wall between two spaces keeps what holds it together', async () => {
+  const part = (zip, name) => { const h = zip.indexOf(name) - 30; if (h < 0) return ''; const from = h + 30 + zip.readUInt16LE(h + 26) + zip.readUInt16LE(h + 28), raw = zip.subarray(from, from + zip.readUInt32LE(h + 18)); return (zip.readUInt16LE(h + 8) ? zlib.inflateRawSync(raw) : raw).toString(); };
+  const heights = async (cells, open, nozzle, wall) => { const d = L.clean({ base: [3, 2], plate: 'none', nozzle, make: { wall }, boxes: [{ cells, units: 10, open, fill: {} }] }), P = L.who(d), list = L.chosen(d, L.pieces(d)).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; }); return (part(Buffer.from(await O.project(D, d, P, L.filled(list, P, d.lay), list)), 'Metadata/layer_config_ranges.xml').match(/min_z="[\d.]+" max_z="[\d.]+"/g) ?? []).join(); };
+  const four = R(0, 0, 2, 2), step = [[0, 0], [1, 0], [1, 1], [2, 1]], two = ['0,0,x', '1,1,x'];
+  assert.equal(await heights(four, [], .6, 1.2), 'min_z="6.00" max_z="69.40"'); assert.equal(await heights(four, [], .4, 1), 'min_z="8.20" max_z="50.20"'); assert.equal(await heights(four, [], .4, 1.2), '', 'the 0.4 nozzle with usual walls: infill joins their skins');
+  assert.equal(await heights(step, two, .6, 1.6), '', 'stepped'); assert.equal(await heights(step, two, .4, 1), '', 'stepped'); assert.equal(await heights([[0, 0]], [], .6, 1.2), '', 'one space');
+});
+
 test('print speed: Fast is quicker than Standard, Fastest quicker still, with every printer and nozzle; the pieces stay the same', () => {
   const set = (o = {}) => L.clean({ base: [2, 2], plate: 'none', boxes: [{ cells: R(0, 0, 2, 2), units: 15, fill: { '0,0': { type: '9-slots' } } }], ...o }), list = L.chosen(set(), L.pieces(set())).map(q => { const mesh = S.mesh(S[q.kind](...q.args)); return { ...q, mesh, zones: L.zones(q, mesh) }; });
   assert.equal(L.printing(set()).speed, 'standard'); assert.equal(L.printing(set({ speed: 'warp' })).speed, 'standard');

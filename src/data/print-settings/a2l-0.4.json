@@ -3555,7 +3555,7 @@
   ""
  ],
  "diff": [
-  "bottom_shell_layers;bottom_surface_pattern;bridge_speed;brim_object_gap;brim_type;brim_width;gap_infill_speed;initial_layer_infill_speed;initial_layer_speed;inner_wall_line_width;inner_wall_speed;internal_solid_infill_speed;outer_wall_speed;reduce_crossing_wall;sparse_infill_density;sparse_infill_speed;timelapse_type;top_surface_pattern;top_surface_speed;wall_generator",
+  "bottom_shell_layers;bottom_surface_pattern;bridge_speed;brim_object_gap;brim_type;brim_width;gap_infill_speed;initial_layer_infill_speed;initial_layer_speed;inner_wall_line_width;inner_wall_speed;internal_solid_infill_line_width;internal_solid_infill_speed;outer_wall_line_width;outer_wall_speed;reduce_crossing_wall;sparse_infill_density;sparse_infill_line_width;sparse_infill_speed;timelapse_type;top_surface_pattern;top_surface_speed;wall_generator",
   "machine_max_acceleration_travel;machine_max_acceleration_x;machine_max_acceleration_y"
  ],
  "cfg": {

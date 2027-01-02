@@ -88,7 +88,7 @@
   ],
   "layers_closed": 5,
   "layers_hollow": 4,
-  "make_note": "what a box can be built with. walls: 0.84 = 2 lines, 1.2 = 3, 1.6 = 4 (a wall of 1.5 would be 3 lines and a gap); 1.6 grows inwards and only in a space without an insert, because an insert needs the room and the groove. infills: from, to in %; 10 is the least the makers of slicers call normal, below it a closed floor sags between the lines (12 is proven here). layers: of 0.2 at the very bottom; closed = under a closed floor (a setting for the slicer), hollow = the whole bottom of a hollow foot",
+  "make_note": "what a box can be built with. walls in mm (chosen when lines were 0.42 wide: 2, 3 and 4 of them; since 2027-01-01 0.50, so 2, 2 and 3); 1.6 grows inwards and only in a space without an insert, because an insert needs the room and the groove. infills: from, to in %; 10 is the least the makers of slicers call normal, below it a closed floor sags between the lines (12 is proven here). layers: of 0.2 at the very bottom; closed = under a closed floor (a setting for the slicer), hollow = the whole bottom of a hollow foot",
   "thin": {
    "band": 8.0,
    "low": 2.0,
@@ -132,7 +132,7 @@
    }
   },
   "gives": 2.5,
-  "levels_note": "how sturdy an insert is built, because large ones flexed; left out: usual walls, open ends. tee = every wall ends in a plate along the wall of the box, arch = these plates widen upwards at 45 degrees and meet in a band below the rim, frame = closed all around; wall up = one line thicker than usual. gives = mm a wall may be pushed aside at its top by 5 N, by calculation: the ones in one cell that proved themselves reach 2.3. Printed so far: 3 layers, usual walls, open ends",
+  "levels_note": "how sturdy an insert is built, because large ones flexed; left out: usual walls, open ends. tee = every wall ends in a plate along the wall of the box, arch = these plates widen upwards at 45 degrees and meet in a band below the rim, frame = closed all around; wall up = the next thickness (0.84 to 1.2, 1.2 to 1.6). gives = mm a wall may be pushed aside at its top by 5 N, by calculation: the ones in one cell that proved themselves reach 2.3. Printed so far: 3 layers, usual walls, open ends",
   "bottom": 0.6,
   "bottom_open": 1.4,
   "bottom_note": "0.6, or as many layers of 0.2 as chosen; 1.4 only where no wall crosses the push-out hole",

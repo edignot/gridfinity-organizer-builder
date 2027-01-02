@@ -465,6 +465,9 @@
   },
   "key": {
    "wall_loops": 4
+  },
+  "box": {
+   "seam_position": "back"
   }
  },
  "types": [
@@ -532,5 +535,24 @@
    "kind": "own"
   }
  ],
+ "lines": {
+  "0.4": 0.5,
+  "0.6": 0.73
+ },
+ "dots": {
+  "0.4": {
+   "wall": 1.0,
+   "from": 8.2,
+   "below": 19.8,
+   "lip": 2.2
+  },
+  "0.6": {
+   "wall": 1.6,
+   "from": 6.0,
+   "below": 0.6,
+   "lip": 0.6
+  }
+ },
+ "fresh": "Wider lines and fewer jumps of the nozzle are new since 1 January 2027 and not printed yet: print one small piece first.",
  "note": "How firmly inserts click in was changed after the first prints: print one box with one insert first and try it."
 }
